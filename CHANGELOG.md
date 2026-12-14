@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.13
+
+- Fixed a window restore bug that could leave the launcher larger than the desktop. Oversized windows reopen within the usable screen area, and you can drag any edge or corner to resize.
+- The new rounded rainbow cartridge appears in the launcher, Big Picture, system tray, Windows installer, shortcuts, and existing taskbar pins.
+- The silent 13-second intro traces the upper-left edges of the cartridge before the color fills in, with no flash. The original C64 dots form 256 beside the themed lettering. Click or press Esc, Space, or Enter to skip, or turn it off in **Settings → Appearance**.
+- **Stats → Minecraft** combines Java and Bedrock time while Studio 256 is running, including games opened through Modrinth, Prism or the official launcher. Overlapping instances count once. Older launcher hours stay separate.
+
 ## 0.3.12
 
 - The startup cartridge now has twelve color stripes, keyed gold contacts, and clips that close as it docks. The circuit traces keep pulsing in your selected theme through the Studio 256 title.

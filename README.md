@@ -24,6 +24,12 @@ Visit the [latest Windows release](https://github.com/IntelGenV2/Game-Launcher/r
 - Themes and grid customization in Settings
 - Auto-update from GitHub Releases
 
+## Minecraft playtime
+
+Open **Stats → Minecraft** to see one total for Java and Bedrock. Keep Studio 256 running, including in the system tray. It detects supported game clients even when you launch them directly from Modrinth, Prism Launcher, or the official Minecraft Launcher. **Playing now** appears while a client is running.
+
+Running two instances for the same hour adds one hour. Leaving a launcher open by itself adds nothing. Time in the game menu counts while the game client is open. Older launcher hours stay on their original entries because they can include idle time.
+
 ## Big Picture
 
 Sidebar → **Big Picture**. The couch UI covers the library, then the window goes fullscreen. Built for a gamepad first; keyboard still works.

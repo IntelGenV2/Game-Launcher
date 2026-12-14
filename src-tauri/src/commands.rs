@@ -190,7 +190,7 @@ pub fn library_stats(state: State<AppState>) -> Result<LibraryStats, String> {
             total: visible.len(),
             favorites: visible.iter().filter(|g| g.favorite).count(),
             missing: visible.iter().filter(|g| g.missing).count(),
-            total_playtime_minutes: visible.iter().map(|g| g.playtime_minutes).sum(),
+            total_playtime_minutes: visible.iter().map(|g| g.playtime_minutes).sum::<i64>() + db.minecraft_minutes()?,
         })
     })
 }

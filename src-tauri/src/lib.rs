@@ -7,10 +7,12 @@ mod game_watch;
 mod igdb;
 mod launch;
 mod metadata;
+mod minecraft;
 mod models;
 mod playnite;
 mod scanners;
 mod system_info;
+mod window_bounds;
 
 use commands::AppState;
 use db::Database;
@@ -69,7 +71,12 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
-        .plugin(tauri_plugin_window_state::Builder::new().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .skip_initial_state("main")
+                .with_state_flags(window_bounds::DESKTOP_STATE)
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -158,8 +165,11 @@ pub fn run() {
             });
             let handle = app.handle().clone();
             backup::start_automatic_backups(handle.clone());
+            minecraft::watch(handle.clone());
             if let Some(win) = app.get_webview_window("main") {
-                let _ = win.set_decorations(false);
+                if let Err(error) = window_bounds::restore(&win) {
+                    eprintln!("Could not restore the launcher window: {error}");
+                }
                 if !start_hidden {
                     let _ = win.show();
                     let _ = win.set_focus();

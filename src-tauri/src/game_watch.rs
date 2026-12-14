@@ -1,13 +1,19 @@
-use crate::{commands::AppState, launch, models::{Game, LaunchStatus}};
+use crate::{commands::AppState, launch, minecraft, models::{Game, LaunchStatus}};
 use std::{path::{Path, PathBuf}, thread, time::{Duration, Instant}};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub fn active(state: &AppState) -> bool {
-    state.sessions.lock().map(|sessions| sessions.values().any(|s| s.state == "launching" || s.state == "running")).unwrap_or(true)
+    has_sessions(state, true)
 }
 
-fn publish(app: &AppHandle, id: &str, source: &str, phase: &str, message: Option<String>) {
+fn has_sessions(state: &AppState, include_background: bool) -> bool {
+    state.sessions.lock().map(|sessions| sessions.values().any(|s|
+        (include_background || s.game_id != minecraft::ID) && matches!(s.state.as_str(), "launching" | "running")
+    )).unwrap_or(true)
+}
+
+pub(crate) fn publish(app: &AppHandle, id: &str, source: &str, phase: &str, message: Option<String>) {
     let status = LaunchStatus { game_id:id.into(), source_id:source.into(), state:phase.into(), message };
     if let Ok(mut sessions) = app.state::<AppState>().sessions.lock() { sessions.insert(id.into(), status.clone()); }
     let _ = app.emit("launch-status", status);
@@ -65,6 +71,15 @@ pub fn start(app: &AppHandle, state: &AppState, id: &str, source_id: Option<&str
         sessions.insert(id.into(), LaunchStatus { game_id:id.into(), source_id:game.id.clone(), state:"launching".into(), message:None });
     }
     publish(app, id, &game.id, "launching", None);
+    // These are launchers or shortcuts. Only the shared client watcher records playtime.
+    if minecraft::is_entry(&game) {
+        if let Err(error) = launch::launch_game(&game) {
+            publish(app, id, &game.id, "failed", Some(error.to_string()));
+            return Err(error.to_string());
+        }
+        publish(app, id, &game.id, "opened", None);
+        return Ok(display);
+    }
     let (roots, exact) = targets(&game);
     let mut sys = System::new();
     if !running(&mut sys, &roots, exact.as_deref()) {
@@ -106,7 +121,7 @@ pub fn start(app: &AppHandle, state: &AppState, id: &str, source_id: Option<&str
             Ok(()) => publish(&app, &id, &game.id, "finished", None),
             Err(error) => publish(&app, &id, &game.id, "failed", Some(error)),
         }
-        if hide && !active(&state) {
+        if hide && !has_sessions(&state, false) {
             if let Some(win) = app.get_webview_window("main") { let _ = win.unminimize(); let _ = win.show(); let _ = win.set_focus(); }
         }
     });

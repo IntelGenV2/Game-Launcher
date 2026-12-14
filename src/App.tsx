@@ -17,7 +17,7 @@ import { Titlebar } from "./components/Titlebar";
 import { StartupIntro } from "./components/StartupIntro";
 import { RandomPickModal } from "./components/RandomPickModal";
 import { filterLibrary } from "./library";
-import { gameBusy, type LaunchStatus } from "./types";
+import { gameBusy, MINECRAFT_ID, type LaunchStatus } from "./types";
 import { CustomSelect } from "./components/CustomSelect";
 import { MergeModal } from "./components/MergeModal";
 import { SettingsModal } from "./components/SettingsModal";
@@ -25,6 +25,7 @@ import { StatsPage } from "./components/StatsPage";
 import { SystemPage } from "./components/SystemPage";
 import { UpdateChecker } from "./components/UpdateChecker";
 import { isTypingTarget } from "./hooks/useGamepad";
+import { useLibraryOverview } from "./hooks/useLibraryOverview";
 import {
   AppSettings,
   AppearancePrefs,
@@ -41,7 +42,6 @@ import {
   formatPlaytime,
   isSortMode,
   LibraryFilter,
-  LibraryOverview,
   LibraryStats,
   localCoverUrl,
   asLibraryGame,
@@ -167,8 +167,6 @@ function App() {
   const [navActive, setNavActive] = useState(false);
   const [mainView, setMainView] = useState<MainView>("library");
   const [storeFlyout, setStoreFlyout] = useState(false);
-  const [overview, setOverview] = useState<LibraryOverview | null>(null);
-  const [overviewLoading, setOverviewLoading] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [dupGroups, setDupGroups] = useState<DuplicateGroup[]>([]);
   const [coverPickQueue, setCoverPickQueue] = useState<CoverChoiceGroup[]>([]);
@@ -676,11 +674,12 @@ function App() {
           if (status.state === "failed") showToast(status.message ?? "Could not launch the game", true);
           if (status.state === "finished") showToast("Session finished — playtime saved");
           if (status.state === "running" || status.state === "finished") {
-            void invoke<Game>("get_game", { id: status.gameId }).then(updated => {
-              if (!cancelled) setGames(prev => prev.map(game => game.id === updated.id ? asLibraryGame(updated) : game));
-            }).catch(() => undefined);
+            if (status.gameId !== MINECRAFT_ID) {
+              void invoke<Game>("get_game", { id: status.gameId }).then(updated => {
+                if (!cancelled) setGames(prev => prev.map(game => game.id === updated.id ? asLibraryGame(updated) : game));
+              }).catch(() => undefined);
+            }
             void refreshStats();
-            setOverview(null);
           }
         });
         if (cancelled) { stop(); return; }
@@ -858,18 +857,6 @@ function App() {
     }
     setBigPicture(false);
     setEnteringBp(false);
-  }
-
-  async function loadOverview() {
-    setOverviewLoading(true);
-    try {
-      const data = await invoke<LibraryOverview>("library_overview");
-      setOverview(data);
-    } catch (e) {
-      showToast(String(e), true);
-    } finally {
-      setOverviewLoading(false);
-    }
   }
 
   async function refreshGroupsLocal(next?: GameGroup) {
@@ -1272,9 +1259,13 @@ function App() {
 
   const showFocus = navActive && !selectedGame;
 
+  const overview = useLibraryOverview(mainView === "stats" && !bigPicture, stats, showToast);
+  const minecraftRunning = launchStates[MINECRAFT_ID]?.state === "running";
   useEffect(() => {
-    if (mainView === "stats") void loadOverview();
-  }, [mainView]);
+    if (!minecraftRunning) return;
+    const timer = window.setInterval(refreshStats, 60_000);
+    return () => window.clearInterval(timer);
+  }, [minecraftRunning, refreshStats]);
 
   useEffect(() => {
     if (!storeFlyout) return;
@@ -1645,7 +1636,6 @@ function App() {
           ) : mainView === "stats" ? (
             <StatsPage
               overview={overview}
-              loading={overviewLoading}
               onOpenGame={(id) => {
                 const g = games.find((x) => x.id === id);
                 if (g) openGame(g);
@@ -1801,6 +1791,7 @@ function App() {
       {bigPicture && (
         <Suspense fallback={<div className="bp-enter-veil" aria-hidden />}>
           <BigPicture
+            stats={stats}
             games={games.filter((g) => !g.hidden)}
             groups={groups}
             coverMap={coverMap}
@@ -1847,8 +1838,6 @@ function App() {
           const list = await invoke<Game[]>("list_games");
           setGames(list.map(asLibraryGame));
           await refreshStats();
-          if (mainView === "stats") await loadOverview();
-          else setOverview(null);
           showToast("Stats reset");
         }}
       />

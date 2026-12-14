@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { isTypingTarget, useGamepad, type PadAction } from "../hooks/useGamepad";
+import { useLibraryOverview } from "../hooks/useLibraryOverview";
+import { MinecraftPlaytime } from "./StatsPage";
 import {
   isBpMuted,
   playBack,
@@ -18,6 +20,8 @@ import {
   GameStats,
   LibraryFilter,
   LibraryOverview,
+  LibraryStats,
+  MINECRAFT_ID,
   QUICK_FILTERS,
   SORT_OPTIONS,
   STORE_LABELS,
@@ -238,6 +242,7 @@ function filterAndSort(
 
 export function BigPicture({
   games,
+  stats,
   groups,
   coverMap,
   libraryOrder,
@@ -251,6 +256,7 @@ export function BigPicture({
   onToast,
 }: {
   games: Game[];
+  stats: LibraryStats;
   groups: GameGroup[];
   coverMap: Record<string, string>;
   libraryOrder: string[];
@@ -296,8 +302,7 @@ export function BigPicture({
   const [explorerBusy, setExplorerBusy] = useState(false);
   const [systemSection, setSystemSection] = useState<SystemSection>("overview");
   const [info, setInfo] = useState<SystemInfo | null>(null);
-  const [overview, setOverview] = useState<LibraryOverview | null>(null);
-  const [overviewLoading, setOverviewLoading] = useState(false);
+  const overview = useLibraryOverview(screen === "stats", stats, onToast);
 
   const screenRef = useRef(screen);
   const zoneRef = useRef(zone);
@@ -495,25 +500,6 @@ export function BigPicture({
   }, [screen, showTools]);
 
   useEffect(() => {
-    if (screen !== "stats") return;
-    let cancelled = false;
-    setOverviewLoading(true);
-    invoke<LibraryOverview>("library_overview")
-      .then((data) => {
-        if (!cancelled) setOverview(data);
-      })
-      .catch((e) => {
-        if (!cancelled) onToast(String(e), true);
-      })
-      .finally(() => {
-        if (!cancelled) setOverviewLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [screen, onToast]);
-
-  useEffect(() => {
     if (!selectedId) {
       setFullGame(null);
       setGameTab("overview");
@@ -547,7 +533,9 @@ export function BigPicture({
     }
     if (screen === "stats") {
       const keys = ["stat:week", "stat:streak", "stat:most", "stat:all"];
-      for (const g of overview?.yearInReview.topGames ?? []) keys.push(`statgame:${g.gameId}`);
+      for (const g of overview?.yearInReview.topGames ?? []) {
+        if (g.gameId !== MINECRAFT_ID) keys.push(`statgame:${g.gameId}`);
+      }
       return keys;
     }
     if (screen === "system") {
@@ -1235,7 +1223,7 @@ export function BigPicture({
     >
       {booting && (
         <div className="bp-boot" onClick={skipBoot}>
-          <img src="/studio-256-cartridge.svg" alt="" className="bp-boot-mark" />
+          <img src="/studio-256-cartridge.png" alt="" className="bp-boot-mark" />
           <h1 className="bp-boot-title">Studio 256</h1>
           <p className="bp-boot-sub">Big Picture</p>
           <div className="bp-boot-bar" role="progressbar" aria-valuenow={bootPct}>
@@ -1430,7 +1418,6 @@ export function BigPicture({
       {!selected && screen === "stats" && (
         <StatsScreen
           overview={overview}
-          loading={overviewLoading}
           focus={listFocus}
           onOpenGame={(id) => {
             const g = games.find((x) => x.id === id);
@@ -1689,12 +1676,10 @@ function ExplorerScreen({
 
 function StatsScreen({
   overview,
-  loading,
   focus,
   onOpenGame,
 }: {
   overview: LibraryOverview | null;
-  loading: boolean;
   focus: string;
   onOpenGame: (id: string) => void;
 }) {
@@ -1707,7 +1692,7 @@ function StatsScreen({
   return (
     <section className="bp-panel">
       <h2 className="bp-panel-title">Stats</h2>
-      {loading || !overview ? (
+      {!overview ? (
         <p className="bp-empty">Crunching playtime…</p>
       ) : (
         <>
@@ -1725,6 +1710,7 @@ function StatsScreen({
             <button
               type="button"
               className={`stat-card stat-link${focus === "stat:most" ? " is-focus" : ""}`}
+              disabled={!overview.mostPlayed || overview.mostPlayed.gameId === MINECRAFT_ID}
               onClick={() => overview.mostPlayed && onOpenGame(overview.mostPlayed.gameId)}
             >
               <span className="stat-label">Most played</span>
@@ -1735,6 +1721,7 @@ function StatsScreen({
               <span className="stat-value">{formatPlaytime(overview.totalPlaytimeMinutes)}</span>
             </div>
           </div>
+          <MinecraftPlaytime overview={overview} />
           {y && (
             <div className="charts-row">
               <BarChart title="Hours by month" points={monthly} formatValue={(v) => `${v}h`} />
@@ -1743,13 +1730,13 @@ function StatsScreen({
                 <ol className="top-games">
                   {y.topGames.map((g) => (
                     <li key={g.gameId}>
-                      <button
+                      {g.gameId === MINECRAFT_ID ? <span>{g.name}</span> : <button
                         type="button"
                         className={focus === `statgame:${g.gameId}` ? "is-focus" : ""}
                         onClick={() => onOpenGame(g.gameId)}
                       >
                         {g.name}
-                      </button>
+                      </button>}
                       <span>{formatPlaytime(g.minutes)}</span>
                     </li>
                   ))}

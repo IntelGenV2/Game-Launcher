@@ -142,10 +142,12 @@ export interface GameCopy {
   playtimeMinutes: number;
 }
 
+export const MINECRAFT_ID = "tracked:minecraft";
+
 export interface LaunchStatus {
   gameId: string;
   sourceId: string;
-  state: "launching" | "running" | "finished" | "failed";
+  state: "launching" | "opened" | "running" | "finished" | "failed";
   message?: string | null;
 }
 
@@ -190,6 +192,8 @@ export interface YearInReview {
 }
 
 export interface LibraryOverview {
+  minecraftMinutes: number | null;
+  minecraftRunning: boolean;
   hoursThisWeek: number;
   minutesThisWeek: number;
   mostPlayed: TopPlayedGame | null;

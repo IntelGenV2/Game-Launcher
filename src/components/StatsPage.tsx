@@ -1,15 +1,26 @@
-import { formatPlaytime } from "../types";
+import { formatPlaytime, MINECRAFT_ID } from "../types";
 import type { LibraryOverview } from "../types";
 import { BarChart } from "./Charts";
 
 interface Props {
   overview: LibraryOverview | null;
-  loading: boolean;
   onOpenGame: (id: string) => void;
 }
 
-export function StatsPage({ overview, loading, onOpenGame }: Props) {
-  if (loading || !overview) {
+export function MinecraftPlaytime({ overview }: { overview: LibraryOverview }) {
+  if (overview.minecraftMinutes == null) return null;
+  return (
+    <div className="minecraft-playtime">
+      <strong>Minecraft</strong>
+      <span>Java + Bedrock</span>
+      {overview.minecraftRunning && <span className="minecraft-running">Playing now</span>}
+      <strong className="minecraft-time">{overview.minecraftMinutes ? formatPlaytime(overview.minecraftMinutes) : "0m"}</strong>
+    </div>
+  );
+}
+
+export function StatsPage({ overview, onOpenGame }: Props) {
+  if (!overview) {
     return (
       <div className="stats-page">
         <h2>Library stats</h2>
@@ -40,7 +51,9 @@ export function StatsPage({ overview, loading, onOpenGame }: Props) {
         </div>
         <div className="stat-card">
           <span className="stat-label">Most played</span>
-          {overview.mostPlayed ? (
+          {overview.mostPlayed?.gameId === MINECRAFT_ID ? (
+            <span className="stat-link">Minecraft<span className="stat-sub">{formatPlaytime(overview.mostPlayed.minutes)}</span></span>
+          ) : overview.mostPlayed ? (
             <button type="button" className="linkish stat-link" onClick={() => onOpenGame(overview.mostPlayed!.gameId)}>
               {overview.mostPlayed.name}
               <span className="stat-sub">{formatPlaytime(overview.mostPlayed.minutes)}</span>
@@ -56,10 +69,11 @@ export function StatsPage({ overview, loading, onOpenGame }: Props) {
         </div>
       </div>
 
+      <MinecraftPlaytime overview={overview} />
       <section className="year-review">
         <h3>{y.year} in review</h3>
         <p className="settings-lead">
-          {formatPlaytime(y.totalMinutes)} across sessions started in this launcher.
+          {formatPlaytime(y.totalMinutes)} tracked by Studio 256.
         </p>
         <div className="charts-row">
           <BarChart title="Hours by month" points={monthly} formatValue={(v) => `${v}h`} />
@@ -71,9 +85,9 @@ export function StatsPage({ overview, loading, onOpenGame }: Props) {
               <ol className="top-games">
                 {y.topGames.map((g) => (
                   <li key={g.gameId}>
-                    <button type="button" onClick={() => onOpenGame(g.gameId)}>
-                      {g.name}
-                    </button>
+                    {g.gameId === MINECRAFT_ID ? <span>{g.name}</span> : (
+                      <button type="button" onClick={() => onOpenGame(g.gameId)}>{g.name}</button>
+                    )}
                     <span>{formatPlaytime(g.minutes)}</span>
                   </li>
                 ))}

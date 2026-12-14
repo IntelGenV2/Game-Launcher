@@ -266,6 +266,8 @@ pub struct YearInReview {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryOverview {
+    pub minecraft_minutes: Option<i64>,
+    pub minecraft_running: bool,
     pub hours_this_week: f64,
     pub minutes_this_week: i64,
     pub most_played: Option<TopPlayedGame>,

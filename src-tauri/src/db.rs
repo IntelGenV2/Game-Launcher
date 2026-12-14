@@ -3,6 +3,7 @@ use crate::models::{
     LibraryOverview, PlaySession, Store, TopPlayedGame, YearInReview,
 };
 use anyhow::{Context, Result};
+use crate::minecraft;
 use chrono::{Datelike, Duration, Utc};
 use rusqlite::{params, Connection};
 use std::collections::BTreeMap;
@@ -710,6 +711,14 @@ impl Database {
         drop(stmt);
         for id in ids { self.finish_session(&id)?; }
         Ok(())
+    }
+
+    /// Shared time belongs to the game, never to an arbitrary launcher installation.
+    pub fn minecraft_minutes(&self) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COALESCE(SUM(MAX(0, unixepoch(COALESCE(ended_at, last_seen_at)) - unixepoch(started_at))), 0) / 60
+             FROM sessions WHERE game_id=?1", [minecraft::ID], |row| row.get(0),
+        )?)
     }
 
     pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<Game> {
@@ -1499,12 +1508,13 @@ impl Database {
         let games = self.list_games(true)?;
         let mut sess_stmt = self
             .conn
-            .prepare("SELECT game_id, started_at, ended_at FROM sessions ORDER BY id ASC")?;
+            .prepare("SELECT game_id, started_at, ended_at, last_seen_at FROM sessions ORDER BY id ASC")?;
         let sess_rows = sess_stmt.query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<String>>(3)?,
             ))
         })?;
 
@@ -1520,13 +1530,26 @@ impl Database {
         let mut per_game_year: std::collections::HashMap<String, i64> =
             std::collections::HashMap::new();
 
+        let mut minecraft_running = false;
+        let mut minecraft_seconds = 0;
+        let mut show_minecraft = games.iter().any(minecraft::is_entry);
         for row in sess_rows {
-            let (game_id, started, ended) = row?;
+            let (game_id, started, ended, last_seen) = row?;
             let Ok(start) = chrono::DateTime::parse_from_rfc3339(&started) else {
                 continue;
             };
             let start = start.with_timezone(&Utc);
-            let duration = session_duration_minutes(&started, ended.as_deref());
+            let duration = if game_id == minecraft::ID {
+                show_minecraft = true;
+                minecraft_running |= ended.is_none();
+                let Some(end) = ended.or(last_seen).and_then(|value| chrono::DateTime::parse_from_rfc3339(&value).ok()) else { continue };
+                // Carry partial minutes across restarts and short sessions.
+                let before = minecraft_seconds / 60;
+                minecraft_seconds += (end.timestamp() - start.timestamp()).max(0);
+                minecraft_seconds / 60 - before
+            } else {
+                session_duration_minutes(&started, ended.as_deref())
+            };
             if duration <= 0 {
                 continue;
             }
@@ -1552,7 +1575,8 @@ impl Database {
             cursor -= Duration::days(1);
         }
 
-        let most_played = games
+        let minecraft_minutes = minecraft_seconds / 60;
+        let mut most_played = games
             .iter()
             .filter(|g| g.playtime_minutes > 0)
             .max_by_key(|g| g.playtime_minutes)
@@ -1562,9 +1586,16 @@ impl Database {
                 minutes: g.playtime_minutes,
             });
 
+        let minecraft_stat = |minutes| TopPlayedGame {
+            game_id: minecraft::ID.into(), name: "Minecraft".into(), minutes,
+        };
+        if minecraft_minutes > most_played.as_ref().map_or(0, |game| game.minutes) {
+            most_played = Some(minecraft_stat(minecraft_minutes));
+        }
         let mut top: Vec<TopPlayedGame> = per_game_year
             .into_iter()
             .filter_map(|(id, minutes)| {
+                if id == minecraft::ID { return Some(minecraft_stat(minutes)); }
                 games.iter().find(|g| g.id == id).map(|g| TopPlayedGame {
                     game_id: id,
                     name: g.name.clone(),
@@ -1582,11 +1613,13 @@ impl Database {
             })
             .collect();
 
-        let total_playtime_minutes = games.iter().map(|g| g.playtime_minutes).sum();
-        let games_played = games.iter().filter(|g| g.playtime_minutes > 0).count();
+        let total_playtime_minutes = games.iter().map(|g| g.playtime_minutes).sum::<i64>() + minecraft_minutes;
+        let games_played = games.iter().filter(|g| g.playtime_minutes > 0).count() + usize::from(minecraft_minutes > 0);
         let minutes_this_week = minutes_this_week.min(total_playtime_minutes);
 
         Ok(LibraryOverview {
+            minecraft_minutes: show_minecraft.then_some(minecraft_minutes),
+            minecraft_running,
             hours_this_week: minutes_this_week as f64 / 60.0,
             minutes_this_week,
             most_played,
@@ -1754,6 +1787,67 @@ mod tests {
         settings.translucency = Some(120.0);
         db.save_settings(&settings).unwrap();
         assert_eq!(db.get_settings().unwrap().translucency, Some(70.0));
+    }
+
+    #[test]
+    fn minecraft_combines_clients_and_preserves_launcher_history() {
+        let db = library();
+        assert_eq!(db.library_overview().unwrap().minecraft_minutes, None);
+        for (id, title, target) in [
+            ("prism", "Prism Launcher", "prismlauncher.exe"),
+            ("mods", "Modrinth", "Modrinth App.exe"),
+            ("xbox", "Minecraft Launcher", "Minecraft.exe"),
+            ("stub", "Minecraft: Java Edition", "MCPlaceholderStub.exe"),
+        ] {
+            db.add_manual_game(id, title, target, None).unwrap();
+            assert!(minecraft::is_entry(&db.get_game(id).unwrap().unwrap()));
+        }
+        db.conn.execute("UPDATE games SET playtime_minutes=20 WHERE id='mods'", []).unwrap();
+        assert_eq!(db.library_overview().unwrap().minecraft_minutes, Some(0));
+
+        let mut clock = minecraft::Clock::default();
+        let now = std::time::Instant::now();
+        // First Java, two Java instances, both editions, then Bedrock alone.
+        for (i, (java, bedrock)) in [(1,0), (2,0), (2,1), (0,1), (0,0), (1,0)].into_iter().enumerate() {
+            let phase = clock.observe(&db, java + bedrock > 0, now + std::time::Duration::from_secs(3*i as u64)).unwrap();
+            assert_eq!(phase, (i == 0).then_some("running"));
+        }
+        assert_eq!(db.conn.query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
+        let end = Utc::now();
+        db.conn.execute("UPDATE sessions SET started_at=?1,last_seen_at=?2",
+            params![(end - Duration::minutes(80)).to_rfc3339(), end.to_rfc3339()]).unwrap();
+        let live = db.library_overview().unwrap();
+        assert!(live.minecraft_running);
+        assert_eq!(live.minecraft_minutes, Some(80));
+        assert_eq!(live.total_playtime_minutes, 100);
+        assert_eq!(live.most_played.unwrap().game_id, minecraft::ID);
+        assert_eq!(live.minutes_this_week, 80);
+        assert_eq!(clock.observe(&db, false, now + std::time::Duration::from_secs(21)).unwrap(), Some("finished"));
+        db.recover_sessions().unwrap();
+        assert_eq!(db.minecraft_minutes().unwrap(), 80);
+        assert!(!db.library_overview().unwrap().minecraft_running);
+        assert_eq!(db.get_game("mods").unwrap().unwrap().playtime_minutes, 20);
+        db.clear_all_stats().unwrap();
+        assert_eq!(db.minecraft_minutes().unwrap(), 0);
+    }
+
+    #[test]
+    fn minecraft_excludes_sleep_and_combines_partial_minutes_after_recovery() {
+        let db = library();
+        let mut clock = minecraft::Clock::default();
+        let now = std::time::Instant::now();
+        for seconds in [0, 3600] {
+            assert_eq!(clock.observe(&db, true, now + std::time::Duration::from_secs(seconds)).unwrap(), Some("running"));
+            let end = Utc::now() - Duration::seconds(3600 - seconds as i64);
+            db.conn.execute("UPDATE sessions SET started_at=?1,last_seen_at=?2 WHERE ended_at IS NULL",
+                params![(end - Duration::seconds(35)).to_rfc3339(), end.to_rfc3339()]).unwrap();
+        }
+        db.recover_sessions().unwrap();
+        assert_eq!(db.minecraft_minutes().unwrap(), 1);
+        let stats = db.library_overview().unwrap();
+        assert_eq!(stats.minecraft_minutes, Some(1));
+        assert!(!stats.minecraft_running);
+        assert_eq!(stats.total_playtime_minutes, 1);
     }
 
     #[test]
