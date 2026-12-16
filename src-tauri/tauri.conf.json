@@ -42,10 +42,15 @@
     "active": true,
     "targets": "nsis",
     "publisher": "Studio 256",
+    "copyright": "Copyright © 2026 IntelGenV2, creator of Studio 256",
+    "license": "GPL-3.0-only",
     "shortDescription": "Cover-art game library for installed store games, plus Big Picture couch mode.",
     "longDescription": "Studio 256 Game Launcher scans local Steam, Epic, GOG, Xbox, and other store installs into one cover-art library. Launch games, organize groups, and use Big Picture for controller-first fullscreen browsing.",
     "createUpdaterArtifacts": true,
-    "resources": { "icons/icon.ico": "studio-256-cartridge-v5.ico" },
+    "resources": {
+      "icons/icon.ico": "studio-256-cartridge-v5.ico",
+      "../LICENSE": "LICENSE.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

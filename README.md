@@ -2,6 +2,14 @@
 
 Studio 256 brings your installed PC games into one library. Launch a game from its cover, organize games into groups, or switch to Big Picture to browse with a controller.
 
+## Licence
+
+Copyright © 2026 IntelGenV2, creator of Studio 256
+
+Studio 256 Game Launcher is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify, share and sell copies under its terms. If you distribute a modified version, keep it under GPLv3 and identify your changes. If you distribute binaries, provide the corresponding source as required by the licence.
+
+The launcher comes without warranty, to the extent permitted by law. Third-party dependencies retain their own licences.
+
 ## Download for Windows
 
 Visit the [latest Windows release](https://github.com/IntelGenV2/Game-Launcher/releases/latest) and run the x64 setup file. For the portable version, extract the x64 portable ZIP and open the launcher inside. To check for a newer version from the launcher, open **Settings → Updates**.
