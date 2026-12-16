@@ -185,7 +185,6 @@ pub struct AppSettings {
     pub show_tools: Option<bool>,
     pub automatic_backups: Option<bool>,
     pub library_layout: Option<String>,
-    pub saved_views: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -896,7 +896,6 @@ impl Database {
                 "show_tools" => settings.show_tools = Some(v == "1"),
                 "automatic_backups" => settings.automatic_backups = Some(v == "1"),
                 "library_layout" => settings.library_layout = Some(v),
-                "saved_views" => settings.saved_views = Some(v),
                 _ => {}
             }
         }
@@ -998,7 +997,6 @@ impl Database {
         self.upsert_bool_setting("show_tools", settings.show_tools)?;
         self.upsert_bool_setting("automatic_backups", settings.automatic_backups)?;
         self.upsert_optional_setting("library_layout", settings.library_layout.as_deref())?;
-        self.upsert_optional_setting("saved_views", settings.saved_views.as_deref())?;
         self.upsert_optional_setting("twitch_client_id", settings.twitch_client_id.as_deref())?;
         self.upsert_optional_setting(
             "twitch_client_secret",

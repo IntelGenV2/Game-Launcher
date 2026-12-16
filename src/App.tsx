@@ -426,7 +426,7 @@ function App() {
   );
 
   const filtered = useMemo(() => {
-    let list = filterLibrary(games, query, libraryFilter, storeFilter, false);
+    let list = filterLibrary(games, query, libraryFilter, storeFilter);
 
     list = [...list].sort((a, b) => {
       if (sortBy === "custom") {

@@ -131,7 +131,6 @@ export interface AppSettings {
   showTools?: boolean | null;
   automaticBackups?: boolean | null;
   libraryLayout?: string | null;
-  savedViews?: string | null;
 }
 
 export interface GameCopy {

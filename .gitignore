@@ -19,6 +19,9 @@ lerna-debug.log*
 src-tauri/target/
 src-tauri/gen/schemas/
 
+# Local artwork exports, previews and backups
+/output/
+
 # Local release packaging output
 release-assets/
 

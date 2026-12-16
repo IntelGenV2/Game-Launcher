@@ -3303,9 +3303,7 @@ body.library-dragging * {
 .app-window > .app-shell { flex:1; min-height:0; height:auto; }
 .bp-open > .titlebar { display:none; }
 .inline-check { display:flex; align-items:center; gap:6px; white-space:nowrap; }
-.saved-views { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-.saved-views input { min-width:100px; max-width:170px; }
-.saved-views select, .copy-controls select { color:var(--text); background:var(--bg-deep); border:1px solid var(--border-strong); border-radius:8px; padding:7px 10px; font:inherit; }
+.copy-controls select { color:var(--text); background:var(--bg-deep); border:1px solid var(--border-strong); border-radius:8px; padding:7px 10px; font:inherit; }
 .btn-subtle { padding:5px 9px; font-size:12px; }
 .library-list { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
 .tile.tile-list { display:grid; grid-template-columns:46px minmax(0,1fr) auto; grid-template-rows:1fr 1fr; column-gap:14px; height:80px; padding:8px 12px; box-sizing:border-box; border:1px solid var(--border-glass); background:var(--bg-tile); border-radius:10px; animation:none; align-items:center; }
