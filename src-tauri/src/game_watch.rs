@@ -1,22 +1,69 @@
 use crate::{commands::AppState, launch, minecraft, models::{Game, LaunchStatus}};
+use std::sync::atomic::Ordering;
 use std::{path::{Path, PathBuf}, thread, time::{Duration, Instant}};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub fn active(state: &AppState) -> bool {
-    has_sessions(state, true)
-}
-
-fn has_sessions(state: &AppState, include_background: bool) -> bool {
     state.sessions.lock().map(|sessions| sessions.values().any(|s|
-        (include_background || s.game_id != minecraft::ID) && matches!(s.state.as_str(), "launching" | "running")
+        matches!(s.state.as_str(), "launching" | "running")
     )).unwrap_or(true)
 }
 
-pub(crate) fn publish(app: &AppHandle, id: &str, source: &str, phase: &str, message: Option<String>) {
+pub(crate) fn cancel_auto_restore(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.hidden_for_play.store(false, Ordering::Relaxed);
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum WindowChange {
+    Hide,
+    Restore,
+    Keep,
+}
+
+fn window_change(phase: &str, sessions_active: bool, hidden_for_play: bool) -> WindowChange {
+    match (phase, sessions_active, hidden_for_play) {
+        ("running", true, false) => WindowChange::Hide,
+        (_, false, true) => WindowChange::Restore,
+        _ => WindowChange::Keep,
+    }
+}
+
+// Serialize changes with tray and titlebar actions, then check the live session
+// list again. A second game might have started while a window change was queued.
+fn update_play_window(app: &AppHandle, phase: &'static str) {
+    if phase == "launching" { return; }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state = handle.state::<AppState>();
+        let hidden = state.hidden_for_play.load(Ordering::Relaxed);
+        match window_change(phase, active(&state), hidden) {
+            WindowChange::Keep => return,
+            WindowChange::Restore => return crate::show_main_window(&handle),
+            WindowChange::Hide => {}
+        }
+        let Some(win) = handle.get_webview_window("main") else { return };
+        let enabled = state.db.lock().ok().and_then(|db| db.get_settings().ok())
+            .and_then(|s| s.hide_on_game_launch).unwrap_or(false);
+        if enabled && win.is_visible().unwrap_or(false) && !win.is_minimized().unwrap_or(true)
+            && win.hide().is_ok()
+        {
+            state.hidden_for_play.store(true, Ordering::Relaxed);
+        }
+    });
+}
+
+pub(crate) fn report_status(app: &AppHandle, id: &str, source: &str, phase: &str, message: Option<String>) {
     let status = LaunchStatus { game_id:id.into(), source_id:source.into(), state:phase.into(), message };
     if let Ok(mut sessions) = app.state::<AppState>().sessions.lock() { sessions.insert(id.into(), status.clone()); }
     let _ = app.emit("launch-status", status);
+}
+
+pub(crate) fn publish(app: &AppHandle, id: &str, source: &str, phase: &'static str, message: Option<String>) {
+    report_status(app, id, source, phase, message);
+    update_play_window(app, phase);
 }
 
 fn targets(game: &Game) -> (Vec<PathBuf>, Option<PathBuf>) {
@@ -103,8 +150,6 @@ pub fn start(app: &AppHandle, state: &AppState, id: &str, source_id: Option<&str
         let started = state.db.lock().map_err(|e| e.to_string()).and_then(|db| db.record_launch(&id, &game.id).map_err(|e| e.to_string()));
         if let Err(error) = started { publish(&app, &id, &game.id, "failed", Some(error)); return; }
         publish(&app, &id, &game.id, "running", None);
-        let hide = state.db.lock().ok().and_then(|db| db.get_settings().ok()).and_then(|s| s.hide_on_game_launch).unwrap_or(false);
-        if hide { if let Some(win) = app.get_webview_window("main") { let _ = win.hide(); } }
         let mut absent = 0;
         loop {
             thread::sleep(Duration::from_secs(3));
@@ -121,9 +166,6 @@ pub fn start(app: &AppHandle, state: &AppState, id: &str, source_id: Option<&str
             Ok(()) => publish(&app, &id, &game.id, "finished", None),
             Err(error) => publish(&app, &id, &game.id, "failed", Some(error)),
         }
-        if hide && !has_sessions(&state, false) {
-            if let Some(win) = app.get_webview_window("main") { let _ = win.unminimize(); let _ = win.show(); let _ = win.set_focus(); }
-        }
     });
     Ok(display)
 }
@@ -131,6 +173,24 @@ pub fn start(app: &AppHandle, state: &AppState, id: &str, source_id: Option<&str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_playing_hides_and_only_the_last_exit_restores() {
+        use WindowChange::*;
+        assert_eq!(window_change("launching", true, false), Keep);
+        assert_eq!(window_change("opened", false, false), Keep);
+        assert_eq!(window_change("running", true, false), Hide);
+        assert_eq!(window_change("running", true, true), Keep);
+        assert_eq!(window_change("finished", true, true), Keep);
+        assert_eq!(window_change("finished", false, true), Restore);
+        assert_eq!(window_change("failed", false, true), Restore);
+    }
+
+    #[test]
+    fn never_reopen_a_window_the_user_put_in_the_tray() {
+        assert_eq!(window_change("finished", false, false), WindowChange::Keep);
+        assert_eq!(window_change("failed", false, false), WindowChange::Keep);
+    }
+
     #[test]
     fn matches_install_boundaries_and_ignores_helpers() {
         let roots = vec![PathBuf::from(r"C:\Games\Example")];

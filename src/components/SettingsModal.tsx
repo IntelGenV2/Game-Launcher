@@ -639,6 +639,10 @@ export function SettingsModal({
                     />
                     Hide launcher while playing
                   </label>
+                  <span className="hint">
+                    Studio 256 hides in the tray and returns when the last game exits.
+                    For Minecraft, Modrinth or Prism can stay open.
+                  </span>
                 </div>
               </>
             )}

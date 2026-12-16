@@ -2,7 +2,7 @@
   "name": "studio-256-game-launcher",
   "private": true,
   "license": "GPL-3.0-only",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",

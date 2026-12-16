@@ -59,6 +59,7 @@ fn cover_protocol_response(
 
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
+        game_watch::cancel_auto_restore(app);
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
@@ -162,12 +163,12 @@ pub fn run() {
             app.manage(AppState {
                 db: Mutex::new(database),
                 sessions: Mutex::new(std::collections::HashMap::new()),
+                hidden_for_play: std::sync::atomic::AtomicBool::new(false),
                 maintenance: std::sync::atomic::AtomicBool::new(false),
                 operation: Mutex::new(()),
             });
             let handle = app.handle().clone();
             backup::start_automatic_backups(handle.clone());
-            minecraft::watch(handle.clone());
             if let Some(win) = app.get_webview_window("main") {
                 if let Err(error) = window_bounds::restore(&win) {
                     eprintln!("Could not restore the launcher window: {error}");
@@ -194,6 +195,7 @@ pub fn run() {
                         };
                         if hide {
                             api.prevent_close();
+                            game_watch::cancel_auto_restore(&close_handle);
                             if let Some(w) = close_handle.get_webview_window("main") {
                                 let _ = w.hide();
                             }
@@ -202,6 +204,7 @@ pub fn run() {
                 });
             }
 
+            minecraft::watch(handle.clone());
             let show_i = MenuItem::with_id(app, "show", "Show library", true, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_i, &quit_i])?;

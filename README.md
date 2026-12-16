@@ -35,6 +35,8 @@ Visit the [latest Windows release](https://github.com/IntelGenV2/Game-Launcher/r
 
 Minecraft Java and Bedrock count toward regular playtime while Studio 256 is running, including in the system tray. Overlapping sessions count once. Opening a launcher alone adds no time.
 
+With **Settings → System → Hide launcher while playing** enabled, leave Studio 256 open. It hides when a game starts and returns a few seconds after the last game exits. For Minecraft, it follows the game itself, even if you keep Modrinth, Prism or the official launcher open. The **Close to tray** option only controls what happens when you press X.
+
 ## Big Picture
 
 Sidebar → **Big Picture**. The couch UI covers the library, then the window goes fullscreen. Built for a gamepad first; keyboard still works.

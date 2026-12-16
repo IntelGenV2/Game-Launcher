@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.1
+
+- **Hide launcher while playing** now works with Minecraft Java and Bedrock. Studio 256 hides when the game starts and returns a few seconds after the last game closes. Modrinth, Prism, MultiMC and the official Minecraft Launcher can stay open.
+- Studio 256 stays in the tray if you put it there yourself. Opening Studio 256 during an existing Minecraft session leaves the window visible.
+- The Windows installer and portable ZIP now include the GNU GPLv3 licence.
+
 ## 4.0.0
 
 Studio 256 has a new look across the desktop and Big Picture. Brushed metal, recessed buttons and warm amber accents frame your games. You can still choose your own accent color in **Settings → Appearance**.

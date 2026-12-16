@@ -206,6 +206,7 @@ pub fn watch(app: AppHandle) {
     thread::spawn(move || {
         let mut clients = Clients::default();
         let mut clock = Clock::default();
+        let mut first_poll = true;
         loop {
             let running = clients.running();
             if running || clock.last_seen.is_some() {
@@ -221,11 +222,15 @@ pub fn watch(app: AppHandle) {
                     clock.observe(&db, running, Instant::now())
                 };
                 match result {
+                    // Opening Studio 256 during an existing game is deliberate.
+                    // Track that session without immediately hiding the new window.
+                    Ok(Some("running")) if first_poll => game_watch::report_status(&app, ID, ID, "running", None),
                     Ok(Some(phase)) => game_watch::publish(&app, ID, ID, phase, None),
                     Err(error) => eprintln!("Could not save Minecraft playtime: {error}"),
                     Ok(None) => {}
                 }
             }
+            first_poll = false;
             thread::sleep(POLL);
         }
     });

@@ -20,6 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub struct AppState {
     pub db: Mutex<Database>,
     pub sessions: Mutex<std::collections::HashMap<String, crate::models::LaunchStatus>>,
+    pub hidden_for_play: AtomicBool,
     pub maintenance: AtomicBool,
     pub operation: Mutex<()>,
 }
