@@ -3,7 +3,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useEffect, useRef, useState } from "react";
 
 const SNOOZE_KEY = "intelgen.update.snooze";
-const CHECK_DELAY_MS = 8_000;
+const RECHECK_MS = 15 * 60_000;
 
 type Phase =
   | { kind: "hidden" }
@@ -42,21 +42,46 @@ export function UpdateChecker() {
 
   useEffect(() => {
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    let checking = false;
+    let lastCheck = 0;
+    async function checkNow() {
+      if (cancelled || checking || updateRef.current) return;
+      checking = true;
+      lastCheck = Date.now();
       try {
         const update = await check();
-        if (cancelled || !update) return;
-        if (readSnooze() === update.version) return;
+        if (!update) return;
+        if (cancelled || readSnooze() === update.version) {
+          await update.close();
+          return;
+        }
         updateRef.current = update;
         setPhase({ kind: "available", version: update.version });
       } catch {
         /* silent — offline / no release feed */
+      } finally {
+        checking = false;
       }
-    }, CHECK_DELAY_MS);
+    }
+
+    // Run on startup, after React's development-only effect teardown, without a timer.
+    queueMicrotask(() => void checkNow());
+    const onFocus = () => {
+      if (Date.now() - lastCheck >= 60_000) void checkNow();
+    };
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void checkNow();
+    }, RECHECK_MS);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", checkNow);
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", checkNow);
+      void updateRef.current?.close().catch(() => {});
+      updateRef.current = null;
     };
   }, []);
 
@@ -97,6 +122,7 @@ export function UpdateChecker() {
         ? phase.version
         : updateRef.current?.version;
     if (version) writeSnooze(version);
+    void updateRef.current?.close().catch(() => {});
     updateRef.current = null;
     setPhase({ kind: "hidden" });
   }

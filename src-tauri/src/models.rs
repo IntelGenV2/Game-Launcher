@@ -165,8 +165,8 @@ pub struct AppSettings {
     pub steam_grid_db_api_key: Option<String>,
     pub sort_by: Option<String>,
     pub theme: Option<String>,
+    pub ui_scale: Option<u16>,
     pub card_scale: Option<f64>,
-    pub translucency: Option<f64>,
     pub library_order: Option<String>,
     pub show_titles: Option<bool>,
     pub show_store_labels: Option<bool>,
@@ -235,6 +235,15 @@ pub struct GameGroup {
     pub sort_order: i64,
     pub created_at: String,
     pub game_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupMove {
+    pub game_id: String,
+    pub from_group: Option<String>,
+    pub to_group: Option<String>,
+    pub position: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

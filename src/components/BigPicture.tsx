@@ -2,9 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { isTypingTarget, useGamepad, type PadAction } from "../hooks/useGamepad";
 import { useLibraryOverview } from "../hooks/useLibraryOverview";
-import { MinecraftPlaytime } from "./StatsPage";
 import {
-  isBpMuted,
+  getUiVolume,
   playBack,
   playBoot,
   playConfirm,
@@ -12,7 +11,7 @@ import {
   playMove,
   playPower,
   playReady,
-  setBpMuted,
+  toggleUiMute,
 } from "../sounds";
 import {
   Game,
@@ -33,7 +32,6 @@ import {
   gameOrderKey,
   gameBusy,
   launchLabel,
-  groupAccent,
   neverPlayed,
 } from "../types";
 import { BarChart } from "./Charts";
@@ -67,10 +65,10 @@ interface ExplorerListing {
 }
 
 const ALL_TABS: { id: Screen; label: string; icon: string }[] = [
-  { id: "library", label: "Library", icon: "▣" },
-  { id: "explorer", label: "System", icon: "▤" },
-  { id: "stats", label: "Stats", icon: "▦" },
-  { id: "system", label: "Power", icon: "⏻" },
+  { id: "library", label: "Library", icon: "M3 4h4v16H3zM10 4h4v16h-4zM16 5l4-1 3 15-4 1zM3 8h4m3 8h4" },
+  { id: "explorer", label: "System", icon: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3" },
+  { id: "stats", label: "Stats", icon: "M3 20h18M5 16v-5h2v5zm6 0V4h2v12zm6 0V8h2v8z" },
+  { id: "system", label: "Power", icon: "M12 2v9M7 5a9 9 0 1 0 10 0" },
 ];
 const BP_FILTERS = QUICK_FILTERS.filter(filter => filter.id !== "hidden");
 const BP_SORTS = SORT_OPTIONS.filter((s) => s.id === "recent" || s.id === "name" || s.id === "playtime");
@@ -153,7 +151,7 @@ function wrapOffset(index: number, cursor: number, count: number): number {
 
 function wheelStyle(off: number): CSSProperties {
   const rad = (off * WHEEL_STEP * Math.PI) / 180;
-  const x = Math.sin(rad) * 38;
+  const x = Math.sin(rad) * 36;
   const z = (Math.cos(rad) - 1) * 320;
   const scale = off === 0 ? 1.08 : Math.max(0.52, 0.94 - Math.abs(off) * 0.08);
   return {
@@ -273,8 +271,6 @@ export function BigPicture({
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [booting, setBooting] = useState(true);
-  const [bootPct, setBootPct] = useState(0);
-  const [bootLabel, setBootLabel] = useState("Starting Studio 256…");
   const [screen, setScreen] = useState<Screen>("library");
   const [zone, setZone] = useState<Zone>("stage");
   const [railFocus, setRailFocus] = useState<Screen>("library");
@@ -288,7 +284,7 @@ export function BigPicture({
   const [gameFocus, setGameFocus] = useState("gact:back");
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null);
   const [confirmFocus, setConfirmFocus] = useState("confirm:no");
-  const [muted, setMuted] = useState(isBpMuted);
+  const [muted, setMuted] = useState(() => getUiVolume() === 0);
   const [now, setNow] = useState(() => new Date());
   const [query, setQuery] = useState("");
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>("all");
@@ -363,33 +359,19 @@ export function BigPicture({
     return () => window.clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    playBoot();
-    const started = performance.now();
-    let raf = 0;
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - started) / bootDur);
-      setBootPct(Math.round(p * 100));
-      if (p < 0.3) setBootLabel("Starting Studio 256…");
-      else if (p < 0.62) setBootLabel("Loading library…");
-      else if (p < 0.88) setBootLabel("Preparing stage…");
-      else setBootLabel("Ready");
-      if (p < 1) raf = requestAnimationFrame(tick);
-      else {
-        playReady();
-        setBooting(false);
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [bootDur]);
-
   const skipBoot = useCallback(() => {
     if (!bootingRef.current) return;
-    setBootPct(100);
+    bootingRef.current = false;
     setBooting(false);
     playReady();
   }, []);
+
+  useEffect(() => {
+    if (!booting) return;
+    playBoot();
+    const timer = window.setTimeout(skipBoot, bootDur);
+    return () => window.clearTimeout(timer);
+  }, [booting, bootDur, skipBoot]);
 
   const filtered = useMemo(
     () => filterAndSort(games, query, libraryFilter, sortBy, libraryOrder),
@@ -585,10 +567,7 @@ export function BigPicture({
   }, [goScreen, TABS]);
 
   const toggleMute = useCallback(() => {
-    const next = !isBpMuted();
-    setBpMuted(next);
-    setMuted(next);
-    if (!next) playConfirm();
+    setMuted(toggleUiMute());
   }, []);
 
   const playCentered = useCallback(() => {
@@ -1139,6 +1118,7 @@ export function BigPicture({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest("[data-window-controls], .bp-desktop")) return;
       if (isTypingTarget(e.target)) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -1226,10 +1206,6 @@ export function BigPicture({
           <img src="/studio-256-cartridge.png" alt="" className="bp-boot-mark" />
           <h1 className="bp-boot-title">Studio 256</h1>
           <p className="bp-boot-sub">Big Picture</p>
-          <div className="bp-boot-bar" role="progressbar" aria-valuenow={bootPct}>
-            <span style={{ width: `${bootPct}%` }} />
-          </div>
-          <p className="bp-boot-label">{bootLabel}</p>
           <p className="bp-boot-skip">
             <Glyph face="A" /> Skip
           </p>
@@ -1239,9 +1215,16 @@ export function BigPicture({
       <header className="bp-hud">
         <div className="bp-hud-brand">
           <img src="/studio-256-cartridge.png" alt="" className="bp-hud-mark" />
-          <span className="bp-hud-name">Studio 256</span>
+          <span className="titlebar-wordmark">
+            <span className="bp-hud-name">Studio 256</span>
+            <span className="brand-subtitle">Big Picture</span>
+          </span>
         </div>
         <div className="bp-hud-clock">{time}</div>
+        <button className="btn bp-desktop" type="button" onClick={() => { playBack(); onExit(); }} title="Return to the desktop launcher">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8m-4-3v3" /></svg>
+          Desktop
+        </button>
       </header>
 
       <div className={`bp-body${zone === "tabs" ? " is-rail-hot" : ""}`}>
@@ -1258,9 +1241,7 @@ export function BigPicture({
                 setZone("tabs");
               }}
             >
-              <span className="bp-rail-icon" aria-hidden>
-                {t.icon}
-              </span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>
               <span className="bp-rail-label">{t.label}</span>
             </button>
           ))}
@@ -1274,17 +1255,13 @@ export function BigPicture({
                 </p>
               ) : (
                 <>
-                  <p className="bp-row-label">{openGroup ? openGroup.group.name : "Games"}</p>
+                  <p className="bp-row-label section-label">{openGroup ? openGroup.group.name : "Games"}</p>
                   <div className="bp-flow" aria-label="Game wheel">
                     {strip.map((item, i) => {
                       const off = wrapOffset(i, cursor, strip.length);
                       if (Math.abs(off) > FLOW_WINDOW) return null;
                       const folder = item.kind === "folder";
-                      const accent = folder
-                        ? groupAccent(item.group.id)
-                        : openGroup
-                          ? groupAccent(openGroup.group.id)
-                          : null;
+                      const accent = folder || openGroup ? "var(--accent)" : null;
                       const memberIndex =
                         openGroup && !folder
                           ? Math.max(0, openGroup.members.findIndex((g) => g.id === item.game.id))
@@ -1386,7 +1363,7 @@ export function BigPicture({
       )}
 
       {!selected && screen === "explorer" && <section className="bp-panel">
-        <h2 className="bp-panel-title">System</h2>
+        <h2 className="bp-panel-title section-label">System</h2>
         <div className="settings-layout system-layout">
           <nav className="settings-nav" aria-label="System sections">{SYSTEM_SECTIONS.map(item =>
             <button type="button" key={item.id}
@@ -1628,7 +1605,7 @@ function ExplorerScreen({
   }, [focus]);
   return (
     <section className="bp-panel">
-      <h2 className="bp-panel-title">{listing?.label ?? "Files"}</h2>
+      <h2 className="bp-panel-title section-label">{listing?.label ?? "Files"}</h2>
       {listing?.path && <p className="bp-path">{listing.path}</p>}
       <div className="bp-places">
         <button
@@ -1691,7 +1668,7 @@ function StatsScreen({
     })) ?? [];
   return (
     <section className="bp-panel">
-      <h2 className="bp-panel-title">Stats</h2>
+      <h2 className="bp-panel-title section-label">Stats</h2>
       {!overview ? (
         <p className="bp-empty">Crunching playtime…</p>
       ) : (
@@ -1721,7 +1698,6 @@ function StatsScreen({
               <span className="stat-value">{formatPlaytime(overview.totalPlaytimeMinutes)}</span>
             </div>
           </div>
-          <MinecraftPlaytime overview={overview} />
           {y && (
             <div className="charts-row">
               <BarChart title="Hours by month" points={monthly} formatValue={(v) => `${v}h`} />
@@ -1770,7 +1746,7 @@ function SystemScreen({
   ];
   return (
     <section className="bp-panel">
-      <h2 className="bp-panel-title">Power</h2>
+      <h2 className="bp-panel-title section-label">Power</h2>
       <div className="bp-power-row">
         {powers.map((p) => (
           <button
@@ -1784,7 +1760,7 @@ function SystemScreen({
           </button>
         ))}
       </div>
-      <button type="button" className="bp-place" onClick={onMute}>
+      <button type="button" className="bp-place" onClick={onMute} aria-pressed={!muted} aria-label="UI sounds">
         {muted ? "Sound off" : "Sound on"}
       </button>
 

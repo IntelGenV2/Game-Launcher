@@ -17,12 +17,12 @@ interface Props {
   index: number;
   groups?: GameGroup[];
   inGroup?: GameGroup | null;
-  groupAccent?: string | null;
+  recent?: boolean;
   expandIndex?: number;
   dropActive?: boolean;
   dragActive?: boolean;
   onPointerDragStart?: (e: React.PointerEvent, game: Game) => void;
-  onOpen: (game: Game) => void;
+  onOpen: (game: Game, key: string) => void;
   onLaunch: (game: Game) => void;
   onHide: (game: Game) => void;
   onOpenFolder: (game: Game) => void;
@@ -33,7 +33,7 @@ interface Props {
   focusActive?: boolean;
   selectMode?: boolean;
   selected?: boolean;
-  onToggleSelect?: (game: Game) => void;
+  onToggleSelect?: (game: Game, key: string) => void;
 }
 
 export function GameTile({
@@ -44,7 +44,7 @@ export function GameTile({
   index,
   groups = [],
   inGroup = null,
-  groupAccent = null,
+  recent = false,
   expandIndex,
   dropActive = false,
   dragActive = false,
@@ -62,6 +62,7 @@ export function GameTile({
   selected = false,
   onToggleSelect,
 }: Props) {
+  const tileKey = `${recent ? "recent" : inGroup ? "member" : "game"}:${game.id}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
   const suppressClick = useRef(false);
@@ -102,9 +103,6 @@ export function GameTile({
         ? `${0.04 + expandIndex * 0.045}s`
         : `${Math.min(index, 24) * 0.02}s`,
   };
-  if (groupAccent) {
-    (style as Record<string, string>)["--group-accent"] = groupAccent;
-  }
 
   return (
     <div
@@ -116,8 +114,8 @@ export function GameTile({
       style={style}
       role="button"
       tabIndex={0}
-      data-focus-key={`${inGroup ? "member" : "game"}:${game.id}`}
-      data-drop-game={inGroup ? undefined : game.id}
+      data-focus-key={tileKey}
+      data-drop-game={inGroup || recent ? undefined : game.id}
       aria-selected={selectMode ? selected : undefined}
       onPointerDown={(e) => {
         if (selectMode) return;
@@ -128,17 +126,17 @@ export function GameTile({
       onClick={() => {
         if (suppressClick.current) return;
         if (selectMode) {
-          onToggleSelect?.(game);
+          onToggleSelect?.(game, tileKey);
           return;
         }
-        onOpen(game);
+        onOpen(game, tileKey);
       }}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          if (selectMode) onToggleSelect?.(game);
-          else onOpen(game);
+          if (selectMode) onToggleSelect?.(game, tileKey);
+          else onOpen(game, tileKey);
         }
       }}
       onContextMenu={(e) => {
@@ -159,6 +157,7 @@ export function GameTile({
               <button
                 type="button"
                 className={`star-btn${game.pinned ? " active" : ""}`}
+                aria-pressed={game.pinned}
                 title={game.pinned ? "Unpin game" : "Pin game"}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -187,7 +186,6 @@ export function GameTile({
         <CoverImg game={game} override={coverDataUrl} draggable={false} allowRemote={false} />
 
         {(game.missing || gameBusy(game) || game.launchStatus?.state === "failed") && <span className="missing-badge" role="status">{gameBusy(game) ? launchLabel(game) : game.missing ? "Unavailable" : "Launch failed"}</span>}
-        {game.pinned && <span className="pin-badge">Pinned</span>}
         {inGroup && <span className="group-badge">{inGroup.name}</span>}
 
         {!selectMode && (

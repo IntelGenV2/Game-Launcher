@@ -7,18 +7,6 @@ interface Props {
   onOpenGame: (id: string) => void;
 }
 
-export function MinecraftPlaytime({ overview }: { overview: LibraryOverview }) {
-  if (overview.minecraftMinutes == null) return null;
-  return (
-    <div className="minecraft-playtime">
-      <strong>Minecraft</strong>
-      <span>Java + Bedrock</span>
-      {overview.minecraftRunning && <span className="minecraft-running">Playing now</span>}
-      <strong className="minecraft-time">{overview.minecraftMinutes ? formatPlaytime(overview.minecraftMinutes) : "0m"}</strong>
-    </div>
-  );
-}
-
 export function StatsPage({ overview, onOpenGame }: Props) {
   if (!overview) {
     return (
@@ -69,7 +57,6 @@ export function StatsPage({ overview, onOpenGame }: Props) {
         </div>
       </div>
 
-      <MinecraftPlaytime overview={overview} />
       <section className="year-review">
         <h3>{y.year} in review</h3>
         <p className="settings-lead">

@@ -29,7 +29,32 @@ fn fit(mut window: Bounds, work: Bounds, default: PhysicalSize<u32>) -> Bounds {
     window
 }
 
+#[cfg(windows)]
+fn use_webview_corners(window: &WebviewWindow) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    };
+
+    // The transparent webview clips the entire UI once, including full-window overlays.
+    // Keep the native edges rectangular so DWM cannot add a second corner contour.
+    if let Ok(hwnd) = window.hwnd() {
+        let preference = DWMWCP_DONOTROUND;
+        // SAFETY: the live window owns hwnd and the typed preference outlives the call.
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                std::ptr::addr_of!(preference).cast(),
+                std::mem::size_of_val(&preference) as u32,
+            );
+        }
+    }
+}
+
 pub fn restore(window: &WebviewWindow) -> tauri::Result<()> {
+    #[cfg(windows)]
+    use_webview_corners(window);
+
     // Repair the normal rectangle before maximizing, so Restore always has usable edges.
     window.restore_state(BOUNDS)?;
     if let Some(monitor) = window.current_monitor()? {

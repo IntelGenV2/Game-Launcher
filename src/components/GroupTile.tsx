@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Game, GameGroup, groupAccent } from "../types";
+import { useEffect, useRef, useState } from "react";
+import { Game, GameGroup } from "../types";
 import { CoverImg } from "./CoverImg";
 import {
   TileContextMenu,
@@ -9,7 +9,8 @@ import {
 } from "./TileContextMenu";
 
 interface Props {
-  layout?: "grid" | "list";
+  layout: "grid" | "list";
+  expanded: boolean;
   group: GameGroup;
   members: Game[];
   coverMap: Record<string, string>;
@@ -25,7 +26,8 @@ interface Props {
 }
 
 export function GroupTile({
-  layout = "grid",
+  layout,
+  expanded,
   group,
   members,
   coverMap,
@@ -43,7 +45,8 @@ export function GroupTile({
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
   const suppressClick = useRef(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
-  const covers = members.slice(0, 3);
+  const list = layout === "list";
+  const covers = members.slice(0, list ? 1 : 3);
 
   function openMenu(anchor: MenuAnchor | null) {
     if (!anchor) return;
@@ -76,72 +79,53 @@ export function GroupTile({
 
   return (
     <div
-      className={`tile group-tile${layout === "list" ? " tile-list group-list" : ""}${dropActive ? " drop-target" : ""}${
+      className={`tile group-tile${list ? " tile-list" : ""}${expanded ? " group-open" : ""}${dropActive ? " drop-target" : ""}${
         dragActive ? " tile-dragging" : ""
       }${focusActive ? " tile-focused" : ""}${menuOpen ? " menu-open" : ""}`}
-      style={
-        {
-          animationDelay: `${Math.min(index, 24) * 0.02}s`,
-          "--group-accent": groupAccent(group.id),
-        } as CSSProperties
-      }
-      role="button"
-      tabIndex={0}
+      style={{ animationDelay: `${Math.min(index, 24) * 0.02}s` }}
       data-focus-key={`group:${group.id}`}
       data-drop-group={group.id}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
-        if ((e.target as HTMLElement).closest("button, .context-menu")) return;
+        if (!(e.target as HTMLElement).closest(".group-toggle")) return;
         onPointerDragStart?.(e, group);
-      }}
-      onClick={() => {
-        if (suppressClick.current) return;
-        onOpen();
-      }}
-      onKeyDown={(e) => {
-        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-          e.preventDefault();
-          onOpen();
-        }
       }}
       onContextMenu={(e) => {
         e.preventDefault();
         openMenu(anchorFromPoint(e.clientX, e.clientY));
       }}
     >
-      <div className="cover group-stack">
-        <div className="badge-row">
-          <span className="group-count">{members.length}</span>
-          <button
-            type="button"
-            ref={menuBtnRef}
-            className="menu-btn"
-            title="More"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (menuOpen) closeMenu();
-              else openMenu(anchorFromElement(menuBtnRef.current));
-            }}
-          >
-            ⋯
-          </button>
-        </div>
-
-        <div className="stack-layers" aria-hidden>
-          {covers.length === 0 ? (
-            <div className="cover-fallback stack-card">?</div>
-          ) : (
-            covers.map((g, i) => (
-                <div
-                  key={g.id}
-                  className={`stack-card stack-card-${i}`}
-                  style={{ zIndex: covers.length - i }}
-                >
-                  <CoverImg game={g} override={coverMap[g.id]} draggable={false} allowRemote={false} />
-                </div>
-            ))
-          )}
-        </div>
+      <div className="cover group-stack" aria-hidden="true">
+        {covers.length === 0 && <span className="cover-fallback">{group.name.slice(0, 1)}</span>}
+        {covers.map((game, i) => (
+          <div key={game.id} className={`stack-card stack-card-${i}`} style={{ zIndex: covers.length - i }}>
+            <CoverImg game={game} override={coverMap[game.id]} draggable={false} allowRemote={false} />
+          </div>
+        ))}
+        {!list && <span className="group-count">{expanded ? "Collapse" : members.length}</span>}
+      </div>
+      <div className="tile-title">{group.name}</div>
+      <div className="tile-store">{members.length} {members.length === 1 ? "game" : "games"}</div>
+      <button
+        className="group-toggle"
+        type="button"
+        aria-expanded={expanded}
+        aria-label={`${expanded ? "Collapse" : "Open"} ${group.name}`}
+        onClick={() => { if (!suppressClick.current) onOpen(); }}
+      />
+      <div className={list ? "tile-list-controls" : "group-corner"}>
+        {list && <button type="button" className="btn" onClick={onOpen}>{expanded ? "Collapse" : "Open"}</button>}
+        <button
+          type="button"
+          ref={menuBtnRef}
+          className={list ? "btn" : "menu-btn"}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-label={`More options for ${group.name}`}
+          onClick={() => menuOpen ? closeMenu() : openMenu(anchorFromElement(menuBtnRef.current))}
+        >
+          &#8943;
+        </button>
       </div>
 
       <TileContextMenu open={menuOpen} anchor={menuAnchor} onClose={closeMenu}>
@@ -176,16 +160,6 @@ export function GroupTile({
           Delete group
         </button>
       </TileContextMenu>
-
-      {layout === "list" && <div className="tile-list-controls">
-        <button type="button" className="btn" aria-label={`More options for ${group.name}`}
-          onClick={event => { event.stopPropagation(); openMenu(anchorFromElement(event.currentTarget)); }}>⋯</button>
-        <span aria-hidden="true">›</span>
-      </div>}
-      <div className="tile-title">{group.name}</div>
-      <div className="tile-store">
-        {members.length} {members.length === 1 ? "game" : "games"}
-      </div>
     </div>
   );
 }

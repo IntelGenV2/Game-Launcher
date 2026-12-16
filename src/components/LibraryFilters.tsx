@@ -1,13 +1,9 @@
-import type { CSSProperties } from "react";
 import { QUICK_FILTERS, type LibraryFilter } from "../types";
 
 export function LibraryFilters({ value, onChange }: { value: LibraryFilter; onChange: (value: LibraryFilter) => void }) {
-  const index = Math.max(0, QUICK_FILTERS.findIndex(option => option.id === value));
-  return <div className="library-filter-slider" role="radiogroup" aria-label="Quick filters"
-    style={{ "--filter-index": index, "--filter-count": QUICK_FILTERS.length } as CSSProperties}>
-    <span className="library-filter-indicator" aria-hidden="true" />
+  return <div className="library-filter-slider" role="radiogroup" aria-label="Quick filters">
     {QUICK_FILTERS.map((option, i) => <button key={option.id} type="button" role="radio"
-      aria-checked={i === index} tabIndex={i === index ? 0 : -1}
+      aria-checked={option.id === value} tabIndex={option.id === value ? 0 : -1}
       onClick={() => onChange(option.id)}
       onKeyDown={event => {
         let next = i;

@@ -1215,7 +1215,7 @@ dependencies = [
 
 [[package]]
 name = "game-launcher"
-version = "0.3.13"
+version = "4.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1240,6 +1240,7 @@ dependencies = [
  "urlencoding",
  "uuid",
  "walkdir",
+ "windows 0.61.3",
  "winreg",
  "zip 2.4.2",
 ]

@@ -1,6 +1,6 @@
 use crate::models::{
     AppSettings, DailyPlaytime, DiscoveredGame, DuplicateGroup, Game, GameCopy, GameGroup, GameStats,
-    LibraryOverview, PlaySession, Store, TopPlayedGame, YearInReview,
+    GroupMove, LibraryOverview, PlaySession, Store, TopPlayedGame, YearInReview,
 };
 use anyhow::{Context, Result};
 use crate::minecraft;
@@ -867,7 +867,9 @@ impl Database {
                 "steam_grid_db_api_key" => settings.steam_grid_db_api_key = Some(v),
                 "sort_by" => settings.sort_by = Some(v),
                 "theme" => settings.theme = Some(v),
-                "translucency" => settings.translucency = v.parse::<f64>().ok(),
+                "ui_scale" => {
+                    settings.ui_scale = v.parse::<u16>().ok().filter(|n| (85..=125).contains(n));
+                }
                 "card_scale" => {
                     if let Ok(n) = v.parse::<f64>() {
                         settings.card_scale = Some(n);
@@ -901,6 +903,21 @@ impl Database {
         Ok(settings)
     }
 
+    // Sorting, dragging and switching layouts are partial writes. They must not
+    // restore an older appearance or clear unrelated settings during shutdown.
+    pub fn save_library_view(&self, changes: &AppSettings) -> Result<()> {
+        for (key, value) in [
+            ("library_layout", changes.library_layout.as_deref()),
+            ("sort_by", changes.sort_by.as_deref()),
+            ("library_order", changes.library_order.as_deref()),
+        ] {
+            if value.is_some() {
+                self.upsert_optional_setting(key, value)?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn save_settings(&self, settings: &AppSettings) -> Result<()> {
         if let Some(key) = &settings.steam_grid_db_api_key {
             self.conn.execute(
@@ -928,10 +945,11 @@ impl Database {
                 params![theme],
             )?;
         }
-        if let Some(value) = settings.translucency {
+        if let Some(percent) = settings.ui_scale {
             self.conn.execute(
-                "INSERT INTO settings (key, value) VALUES ('translucency', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![value.clamp(0.0, 70.0).to_string()],
+                "INSERT INTO settings (key, value) VALUES ('ui_scale', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![percent.clamp(85, 125).to_string()],
             )?;
         }
         if let Some(scale) = settings.card_scale {
@@ -1120,6 +1138,52 @@ impl Database {
             anyhow::bail!("Group not found");
         }
         Ok(())
+    }
+
+    /// Apply a move or its inverse in one transaction, preserving even gaps in the original order.
+    pub fn move_group_games(&self, moves: &[GroupMove]) -> Result<(Vec<GameGroup>, Vec<GroupMove>)> {
+        use rusqlite::OptionalExtension;
+        let tx = self.conn.unchecked_transaction()?;
+        let mut undo = Vec::with_capacity(moves.len());
+        for change in moves {
+            if change.from_group == change.to_group {
+                continue;
+            }
+            let id = &change.game_id;
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM games WHERE id = ?1)", [id], |row| row.get(0),
+            )?;
+            anyhow::ensure!(exists, "Game no longer exists");
+            let original: Option<(String, i64)> = tx.query_row(
+                "SELECT group_id, sort_order FROM game_group_members WHERE game_id = ?1",
+                [id], |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+            anyhow::ensure!(
+                original.as_ref().map(|(group, _)| group) == change.from_group.as_ref(),
+                "This game has already moved. Please reopen the group."
+            );
+            let removed = tx.execute("DELETE FROM game_group_members WHERE game_id = ?1", [id])?;
+            anyhow::ensure!(removed <= 1, "Game belongs to multiple groups");
+            if let Some(group) = &change.to_group {
+                let inserted = tx.execute(
+                    "INSERT INTO game_group_members(group_id, game_id, sort_order)
+                     SELECT id, ?2, COALESCE(?3, (SELECT MAX(sort_order) + 1
+                        FROM game_group_members WHERE group_id = ?1), 0)
+                     FROM game_groups WHERE id = ?1",
+                    params![group, id, change.position],
+                )?;
+                anyhow::ensure!(inserted == 1, "Group no longer exists");
+            }
+            undo.push(GroupMove {
+                game_id: id.clone(),
+                from_group: change.to_group.clone(),
+                to_group: change.from_group.clone(),
+                position: original.map(|(_, order)| order),
+            });
+        }
+        let groups = self.list_groups()?;
+        tx.commit()?;
+        Ok((groups, undo))
     }
 
     pub fn add_game_to_group(&self, group_id: &str, game_id: &str) -> Result<GameGroup> {
@@ -1733,6 +1797,43 @@ mod tests {
     }
 
     #[test]
+    fn group_move_undo_restores_order_and_ungrouped_games_atomically() {
+        let db = library();
+        for id in ["a", "b", "c", "d", "e"] {
+            db.add_manual_game(id, id, "game.exe", None).unwrap();
+        }
+        let first = db.create_group("First", &["a".into(), "b".into(), "c".into()]).unwrap();
+        let second = db.create_group("Second", &["d".into()]).unwrap();
+        let move_b = GroupMove {
+            game_id: "b".into(),
+            from_group: Some(first.id.clone()),
+            to_group: Some(second.id.clone()),
+            position: None,
+        };
+        let move_e = GroupMove {
+            game_id: "e".into(),
+            from_group: None,
+            to_group: Some(second.id.clone()),
+            position: None,
+        };
+        let (_, undo) = db.move_group_games(&[move_b.clone(), move_e.clone()]).unwrap();
+        assert_eq!(db.group_member_ids(&first.id).unwrap(), ["a", "c"]);
+        assert_eq!(db.group_member_ids(&second.id).unwrap(), ["d", "b", "e"]);
+        db.move_group_games(&undo).unwrap();
+        assert_eq!(db.group_member_ids(&first.id).unwrap(), first.game_ids);
+        assert_eq!(db.group_member_ids(&second.id).unwrap(), second.game_ids);
+
+        let remove = GroupMove { to_group: None, ..move_b.clone() };
+        let (_, restore) = db.move_group_games(&[remove]).unwrap();
+        assert!(db.move_group_games(&[move_e, move_b]).is_err());
+        assert_eq!(db.group_member_ids(&second.id).unwrap(), second.game_ids);
+        db.move_group_games(&restore).unwrap();
+        assert_eq!(db.group_member_ids(&first.id).unwrap(), first.game_ids);
+        assert!(db.move_group_games(&restore).is_err());
+        assert_eq!(db.group_member_ids(&first.id).unwrap(), first.game_ids);
+    }
+
+    #[test]
     fn old_favorites_and_pins_merge_without_repinning_after_restart() {
         let db = library();
         for id in ["favorite", "pin", "neither"] { db.add_manual_game(id, id, "game.exe", None).unwrap(); }
@@ -1757,11 +1858,13 @@ mod tests {
     }
 
     #[test]
-    fn startup_intro_preference_survives_reopening_and_older_settings() {
+    fn intro_and_ui_scale_survive_reopening_and_older_settings() {
         let file = std::env::temp_dir().join(format!("studio256-intro-{}.db", uuid::Uuid::new_v4()));
         let db = Database::open(&file).unwrap();
         let mut settings = db.get_settings().unwrap();
         assert_eq!(settings.play_startup_intro, None);
+        assert_eq!(settings.ui_scale, None);
+        settings.ui_scale = Some(115);
         settings.play_startup_intro = Some(false);
         db.save_settings(&settings).unwrap();
         db.save_settings(&AppSettings::default()).unwrap();
@@ -1769,6 +1872,7 @@ mod tests {
         let db = Database::open(&file).unwrap();
         let mut settings = db.get_settings().unwrap();
         assert_eq!(settings.play_startup_intro, Some(false));
+        assert_eq!(settings.ui_scale, Some(115));
         settings.play_startup_intro = Some(true);
         db.save_settings(&settings).unwrap();
         assert_eq!(db.get_settings().unwrap().play_startup_intro, Some(true));
@@ -1777,16 +1881,45 @@ mod tests {
     }
 
     #[test]
-    fn translucency_persists_and_legacy_settings_remain_readable() {
+    fn ui_scale_keeps_a_usable_range() {
         let db = library();
-        assert_eq!(db.get_settings().unwrap().translucency, None);
-        let mut settings = db.get_settings().unwrap();
-        settings.translucency = Some(45.0);
+        for (value, expected) in [(0, 85), (100, 100), (999, 125)] {
+            db.save_settings(&AppSettings {
+                ui_scale: Some(value),
+                ..Default::default()
+            }).unwrap();
+            assert_eq!(db.get_settings().unwrap().ui_scale, Some(expected));
+        }
+        db.conn.execute("UPDATE settings SET value = 'invalid' WHERE key = 'ui_scale'", []).unwrap();
+        assert_eq!(db.get_settings().unwrap().ui_scale, None);
+    }
+
+    #[test]
+    fn library_changes_cannot_revert_appearance_or_clear_other_settings() {
+        let db = library();
+        db.conn.execute("INSERT INTO settings (key, value) VALUES ('translucency', '45')", []).unwrap();
+        let settings = AppSettings {
+            theme: Some("crimson".into()),
+            ui_scale: Some(115),
+            steam_grid_db_api_key: Some("sample".into()),
+            library_layout: Some("list".into()),
+            ..Default::default()
+        };
         db.save_settings(&settings).unwrap();
-        assert_eq!(db.get_settings().unwrap().translucency, Some(45.0));
-        settings.translucency = Some(120.0);
-        db.save_settings(&settings).unwrap();
-        assert_eq!(db.get_settings().unwrap().translucency, Some(70.0));
+        db.save_library_view(&AppSettings {
+            sort_by: Some("custom".into()),
+            library_order: Some("[]".into()),
+            theme: Some("emerald".into()),
+            ui_scale: Some(100),
+            ..Default::default()
+        }).unwrap();
+        let current = db.get_settings().unwrap();
+        assert_eq!(current.theme.as_deref(), Some("crimson"));
+        assert_eq!(current.ui_scale, Some(115));
+        assert_eq!(current.sort_by.as_deref(), Some("custom"));
+        assert_eq!(current.library_layout.as_deref(), Some("list"));
+        assert_eq!(current.steam_grid_db_api_key.as_deref(), Some("sample"));
+        assert!(serde_json::to_value(current).unwrap().get("translucency").is_none());
     }
 
     #[test]

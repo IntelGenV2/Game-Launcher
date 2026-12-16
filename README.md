@@ -14,7 +14,8 @@ Visit the [latest Windows release](https://github.com/IntelGenV2/Game-Launcher/r
 - Bulk select and desktop keyboard navigation; controller support in Big Picture only
 - **Big Picture** — fullscreen, controller-first couch mode
 - Pinned games, hide, custom sort order (old favorites are merged into pins)
-- Pinned games above the games list, separate from groups
+- One **Recently played** shortcut next to **Pinned games** in All. It shows your last available, unpinned game in the selected store. The original stays in its group or usual library position.
+- Choose **Undo** after moving one or more games into or out of a group to put them back in their original positions.
 - Grid/list views for games and groups, combined search/store/status filters, and random-pick previews
 - Linked store copies with a preferred installation; original launch targets are retained
 - Process-based launch status and playtime; Steam local playtime is imported when available
@@ -24,11 +25,7 @@ Visit the [latest Windows release](https://github.com/IntelGenV2/Game-Launcher/r
 - Themes and grid customization in Settings
 - Auto-update from GitHub Releases
 
-## Minecraft playtime
-
-Open **Stats → Minecraft** to see one total for Java and Bedrock. Keep Studio 256 running, including in the system tray. It detects supported game clients even when you launch them directly from Modrinth, Prism Launcher, or the official Minecraft Launcher. **Playing now** appears while a client is running.
-
-Running two instances for the same hour adds one hour. Leaving a launcher open by itself adds nothing. Time in the game menu counts while the game client is open. Older launcher hours stay on their original entries because they can include idle time.
+Minecraft Java and Bedrock count toward regular playtime while Studio 256 is running, including in the system tray. Overlapping sessions count once. Opening a launcher alone adds no time.
 
 ## Big Picture
 
@@ -59,7 +56,7 @@ Controller input is active only in Big Picture. The desktop library supports mou
 
 ## Find your games
 
-Choose **Rescan** after installing a game. The launcher checks for installations from Steam, Epic, GOG, Xbox, EA, Battle.net, Ubisoft, Riot, Rockstar, Amazon Games, itch.io, Humble, Wargaming, and Roblox. You can also add a game by dragging its executable onto the library.
+After installing a game, choose **Refresh** beside **Add** in the library toolbar. The launcher checks for installations from Steam, Epic, GOG, Xbox, EA, Battle.net, Ubisoft, Riot, Rockstar, Amazon Games, itch.io, Humble, Wargaming, and Roblox. You can also add a game by dragging its executable onto the library.
 
 Games that disappear from disk show **Unavailable** and retain their pins and playtime. Open the game to locate it or retry detection.
 
@@ -94,6 +91,10 @@ Settings → Library previews backup contents before a restore. Restoration repl
 - Opening a game often flashes the store client. That’s normal.
 - Only one launcher window runs at a time. Opening it again (or clicking the shortcut while it’s in the tray) focuses the existing instance.
 
-Appearance settings include a live translucency slider (0–70%). Cancel restores the previous appearance; Save persists it. The Studio 256 gradient wordmark and library controls share the custom window title bar.
+In **Settings → Appearance**, adjust **UI scale** from 85% to 125% or use **Card scale** to resize covers independently. Each **Reset** button restores just its slider. UI scale defaults to 100%, Card scale to 1.00× and UI sounds to 50%. **Cozy** gives covers more room, while **Compact** fits smaller covers closer together. **Save** keeps your changes. **Cancel** or Escape restores the previous appearance.
+
+**UI sounds** controls the desktop and Big Picture together. Release the slider to hear a sample. Set it to 0% for silence. The sound button under **Big Picture → Power** mutes and restores your last nonzero level. Game audio and Windows volume stay unchanged.
+
+The library toolbar groups **Random**, **Select**, **Add** and **Refresh** beside **Grid** and **List**.
 
 Drag anywhere on the title bar background, wordmark or empty control-container space to move the window; inputs and buttons remain interactive. Double-click the background to maximize or restore. The quick filters use an animated sliding selection, with separate Stores and Sort menus.

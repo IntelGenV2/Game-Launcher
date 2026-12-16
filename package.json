@@ -1,7 +1,7 @@
 {
   "name": "studio-256-game-launcher",
   "private": true,
-  "version": "0.3.13",
+  "version": "4.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

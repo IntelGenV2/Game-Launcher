@@ -17,8 +17,9 @@ import {
   ThemeId,
   appearanceFromSettings,
 } from "../types";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { BackupControls } from "./BackupControls";
+import { DEFAULT_UI_VOLUME, getUiVolume, playConfirm, previewUiVolume, saveUiVolume } from "../sounds";
 
 interface Props {
   open: boolean;
@@ -52,6 +53,51 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "reset", label: "Reset" },
 ];
 
+type ScaleRowProps = {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  defaultValue: number;
+  format: (value: number) => string;
+  onPreview: (value: number) => void;
+  onSlide?: (value: number) => void;
+};
+
+function ScaleRow({ id, label, value, min, max, step, defaultValue, format, onPreview, onSlide }: ScaleRowProps) {
+  const progress = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  return (
+    <div className="field field-scale-row" data-silent={id === "ui-volume" ? "" : undefined}>
+      <label htmlFor={id}>{label} <span className="hint-inline">{format(value)}</span></label>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-valuetext={format(value)}
+        style={{ "--progress": progress * 100 + "%" } as CSSProperties}
+        onChange={e => (onSlide ?? onPreview)(e.currentTarget.valueAsNumber)}
+        ref={input => {
+          if (!input || !onSlide) return;
+          // Wait for release or a key step before zooming the UI under the pointer.
+          const commit = () => onPreview(input.valueAsNumber);
+          input.addEventListener("change", commit);
+          return () => input.removeEventListener("change", commit);
+        }}
+      />
+      <button type="button" className="btn scale-reset"
+        aria-label={"Reset " + label + " to " + format(defaultValue)}
+        disabled={value === defaultValue} onClick={() => onPreview(defaultValue)}>
+        Reset
+      </button>
+    </div>
+  );
+}
+
 export function SettingsModal({
   open,
   settings,
@@ -65,9 +111,10 @@ export function SettingsModal({
   const [apiKey, setApiKey] = useState(settings.steamGridDbApiKey ?? "");
   const [twitchClientId, setTwitchClientId] = useState(settings.twitchClientId ?? "");
   const [twitchClientSecret, setTwitchClientSecret] = useState(settings.twitchClientSecret ?? "");
-  const [theme, setTheme] = useState<ThemeId>("emerald");
-  const [translucency, setTranslucency] = useState(15);
+  const [theme, setTheme] = useState<ThemeId>("amber");
+  const [uiScale, setUiScale] = useState(100);
   const [cardScale, setCardScale] = useState(1);
+  const [volume, setVolume] = useState(getUiVolume);
   const [showTitles, setShowTitles] = useState(true);
   const [showStoreLabels, setShowStoreLabels] = useState(true);
   const [gridDensity, setGridDensity] = useState<GridDensity>("normal");
@@ -90,8 +137,8 @@ export function SettingsModal({
   function currentPrefs(): AppearancePrefs {
     return {
       theme,
+      uiScale,
       cardScale,
-      translucency,
       showTitles,
       showStoreLabels,
       gridDensity,
@@ -107,8 +154,8 @@ export function SettingsModal({
     setTwitchClientId(s.twitchClientId ?? "");
     setTwitchClientSecret(s.twitchClientSecret ?? "");
     setTheme(a.theme);
+    setUiScale(a.uiScale);
     setCardScale(a.cardScale);
-    setTranslucency(a.translucency ?? 15);
     setShowTitles(a.showTitles !== false);
     setShowStoreLabels(a.showStoreLabels !== false);
     setGridDensity(a.gridDensity ?? "normal");
@@ -127,12 +174,14 @@ export function SettingsModal({
   useEffect(() => {
     if (open) {
       loadFromSettings(settings);
+      setVolume(getUiVolume());
       setUpdateStatus({ kind: "idle" });
       setPendingUpdate(null);
       setSection("appearance");
       getVersion()
         .then(setAppVersion)
         .catch(() => setAppVersion("unknown"));
+      return () => previewUiVolume(null);
     }
   }, [open, settings]);
 
@@ -205,7 +254,7 @@ export function SettingsModal({
   function preview(patch: Partial<AppearancePrefs>) {
     const next = { ...currentPrefs(), ...patch };
     if (patch.theme) setTheme(patch.theme);
-    if (patch.translucency != null) setTranslucency(patch.translucency);
+    if (patch.uiScale != null) setUiScale(patch.uiScale);
     if (patch.cardScale != null) setCardScale(patch.cardScale);
     if (patch.showTitles != null) setShowTitles(patch.showTitles);
     if (patch.showStoreLabels != null) setShowStoreLabels(patch.showStoreLabels);
@@ -224,7 +273,7 @@ export function SettingsModal({
   return (
     <div className="settings-backdrop" onClick={cancelAndClose}>
       <div
-        className="settings-panel settings-panel-wide"
+        className="settings-panel settings-panel-wide preferences-panel"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -245,7 +294,7 @@ export function SettingsModal({
             ))}
           </nav>
 
-          <div className="settings-body">
+          <div className="settings-body" key={section}>
             {section === "appearance" && (
               <>
                 <div className="field">
@@ -265,26 +314,29 @@ export function SettingsModal({
                     ))}
                   </div>
                 </div>
-                <div className="field field-scale-row">
-                  <label htmlFor="window-translucency">Translucency <span className="hint-inline">{translucency}%</span></label>
-                  <input id="window-translucency" type="range" min={0} max={70} step={5} value={translucency}
-                    onChange={event => preview({ translucency: Number(event.target.value) })} />
-                  <p className="hint">Let more of your desktop show through the launcher.</p>
-                </div>
-                <div className="field field-scale-row">
-                  <label htmlFor="card-scale">
-                    Card scale <span className="hint-inline">{cardScale.toFixed(2)}×</span>
-                  </label>
-                  <input
-                    id="card-scale"
-                    type="range"
-                    min={0.7}
-                    max={1.4}
-                    step={0.05}
-                    value={cardScale}
-                    onChange={(e) => preview({ cardScale: Number(e.target.value) })}
-                  />
-                </div>
+                <ScaleRow
+                  id="ui-scale" label="UI scale" value={uiScale}
+                  min={85} max={125} step={5} defaultValue={100}
+                  format={n => n + "%"}
+                  onSlide={setUiScale} onPreview={value => preview({ uiScale: value })}
+                />
+                <ScaleRow
+                  id="card-scale" label="Card scale" value={cardScale}
+                  min={0.7} max={1.4} step={0.05} defaultValue={1}
+                  format={n => n.toFixed(2) + "×"}
+                  onPreview={value => preview({ cardScale: value })}
+                />
+                <ScaleRow
+                  id="ui-volume" label="UI sounds" value={volume}
+                  min={0} max={100} step={1} defaultValue={DEFAULT_UI_VOLUME}
+                  format={n => n + "%"}
+                  onSlide={setVolume}
+                  onPreview={value => {
+                    setVolume(value);
+                    previewUiVolume(value);
+                    if (value > 0) playConfirm();
+                  }}
+                />
                 <div className="field">
                   <label>Grid density</label>
                   <div className="chip-row">
@@ -293,6 +345,7 @@ export function SettingsModal({
                         key={d.id}
                         type="button"
                         className={`chip-btn${gridDensity === d.id ? " active" : ""}`}
+                        aria-pressed={gridDensity === d.id}
                         onClick={() => preview({ gridDensity: d.id })}
                       >
                         {d.label}
@@ -712,7 +765,7 @@ export function SettingsModal({
         </div>
 
         <div className="settings-actions">
-          <button type="button" className="btn" onClick={cancelAndClose}>
+          <button type="button" className="btn" data-dismiss onClick={cancelAndClose}>
             Cancel
           </button>
           <button
@@ -727,15 +780,7 @@ export function SettingsModal({
                   steamGridDbApiKey: apiKey.trim() || null,
                   twitchClientId: twitchClientId.trim() || null,
                   twitchClientSecret: twitchClientSecret.trim() || null,
-                  theme,
-                  cardScale,
-                  translucency,
-                  showTitles,
-                  showStoreLabels,
-                  gridDensity,
-                  coverCorners,
-                  coverShape,
-                  reduceMotion,
+                  ...currentPrefs(),
                   playStartupIntro,
                   startWithWindows,
                   closeToTray,
@@ -744,6 +789,7 @@ export function SettingsModal({
                   showTools,
                   automaticBackups,
                 });
+                saveUiVolume(volume);
                 onClose();
               } finally {
                 setSaving(false);

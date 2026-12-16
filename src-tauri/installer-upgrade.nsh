@@ -40,7 +40,7 @@ Var Studio256FinishDesktopLink
   ${EndIf}
 !macroend
 
-!define STUDIO256_SHORTCUT_ICON "studio-256-cartridge-v4.ico"
+!define STUDIO256_SHORTCUT_ICON "studio-256-cartridge-v5.ico"
 
 !macro RefreshPreviousIcon name
   System::Call 'kernel32::CopyFileW(w "$INSTDIR\${STUDIO256_SHORTCUT_ICON}", w "$INSTDIR\${name}", i 0)'
@@ -136,6 +136,7 @@ FunctionEnd
   !insertmacro RefreshPreviousIcon "studio-256-cartridge.ico"
   !insertmacro RefreshPreviousIcon "studio-256-cartridge-v2.ico"
   !insertmacro RefreshPreviousIcon "studio-256-cartridge-v3.ico"
+  !insertmacro RefreshPreviousIcon "studio-256-cartridge-v4.ico"
   System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$INSTDIR\${STUDIO256_SHORTCUT_ICON}", p 0)'
   WriteRegStr SHCTX "${UNINSTKEY}" "DisplayIcon" '$\"$INSTDIR\${STUDIO256_SHORTCUT_ICON}$\",0'
   System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$Studio256ShortcutTarget", p 0)'
@@ -160,4 +161,5 @@ FunctionEnd
   Delete "$INSTDIR\studio-256-cartridge.ico"
   Delete "$INSTDIR\studio-256-cartridge-v2.ico"
   Delete "$INSTDIR\studio-256-cartridge-v3.ico"
+  Delete "$INSTDIR\studio-256-cartridge-v4.ico"
 !macroend

@@ -13,7 +13,6 @@ import {
   GameGroup,
   coverSrc,
   gameOrderKey,
-  groupAccent,
   groupOrderKey,
   reconcileLibraryOrder,
 } from "../types";
@@ -22,6 +21,7 @@ import { GroupTile } from "./GroupTile";
 
 interface Props {
   pinnedOnly?: boolean;
+  showRecent?: boolean;
   layout: "grid" | "list";
   onTogglePin: (game: Game) => void;
   games: Game[];
@@ -30,7 +30,7 @@ interface Props {
   libraryOrder: string[];
   expandedGroupId: string | null;
   onExpandedGroupChange: (id: string | null) => void;
-  onOpen: (game: Game) => void;
+  onOpen: (game: Game, key: string) => void;
   onLaunch: (game: Game) => void;
   onHide: (game: Game) => void;
   onOpenFolder: (game: Game) => void;
@@ -46,8 +46,8 @@ interface Props {
   focusKey?: string | null;
   selectMode?: boolean;
   selectedIds?: Set<string>;
-  onToggleSelect?: (game: Game) => void;
-  onFocusablesChange?: (keys: string[]) => void;
+  onToggleSelect?: (game: Game, key: string) => void;
+  onFocusRowsChange?: (rows: string[][]) => void;
   onOpenSaveFolder?: (game: Game) => void;
   emptyTitle?: string;
   emptyBody?: string;
@@ -68,6 +68,7 @@ type DragPreview = {
 
 export function GameGrid({
   pinnedOnly = false,
+  showRecent = false,
   layout,
   onTogglePin,
   games,
@@ -93,7 +94,7 @@ export function GameGrid({
   selectMode = false,
   selectedIds,
   onToggleSelect,
-  onFocusablesChange,
+  onFocusRowsChange,
   onOpenSaveFolder,
   emptyTitle,
   emptyBody,
@@ -101,6 +102,7 @@ export function GameGrid({
 }: Props) {
   const gamesGridRef = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(1);
+  const [wideList, setWideList] = useState(false);
   const [drag, setDrag] = useState<LibraryDrag | null>(null);
   const [dropTarget, setDropTarget] = useState<LibraryDropTarget>(null);
   const [preview, setPreview] = useState<DragPreview | null>(null);
@@ -130,6 +132,23 @@ export function GameGrid({
 
   const groupedIds = useMemo(() => new Set(groups.flatMap((g) => g.gameIds)), [groups]);
   const pinnedGames = useMemo(() => games.filter(game => game.pinned), [games]);
+  const recentGame = useMemo(() => {
+    if (!showRecent || pinnedOnly) return null;
+    let latest: Game | null = null;
+    let latestTime = 0;
+    for (const game of games) {
+      if (game.pinned || game.hidden || game.missing || !game.lastPlayedAt) continue;
+      const time = Date.parse(game.lastPlayedAt);
+      if (time > latestTime) {
+        latest = game;
+        latestTime = time;
+      }
+    }
+    return latest;
+  }, [games, pinnedOnly, showRecent]);
+  const hasShortcuts = pinnedGames.length > 0 || !!recentGame;
+  const split = !!recentGame && pinnedGames.length > 0 && (layout === "list" ? wideList : cols > 1);
+  const pinCols = split ? Math.max(1, Math.min(pinnedGames.length, cols - 1)) : cols;
 
   const groupItems = useMemo(() => {
     if (pinnedOnly) return [];
@@ -138,7 +157,6 @@ export function GameGrid({
       group: GameGroup;
       members: Game[];
       expanded: boolean;
-      accent: string;
     }[] = [];
     for (const key of keys) {
       const group = groupById.get(key.slice(6));
@@ -151,7 +169,6 @@ export function GameGrid({
         group,
         members,
         expanded: expandedGroupId === group.id,
-        accent: groupAccent(group.id),
       });
     }
     return items;
@@ -173,13 +190,10 @@ export function GameGrid({
     const el = gamesGridRef.current;
     if (!el) return;
     const measure = () => {
-      const style = getComputedStyle(el);
-      const gap = parseFloat(style.columnGap || style.gap || "0") || 0;
-      const minRaw = getComputedStyle(document.documentElement)
-        .getPropertyValue("--card-min")
-        .trim();
-      const min = parseFloat(minRaw) || 150;
-      setCols(layout === "list" ? 1 : Math.max(1, Math.floor((el.clientWidth + gap) / (min + gap))));
+      // Read the rendered tracks so virtualization follows responsive card sizes.
+      const columns = getComputedStyle(el).gridTemplateColumns;
+      setCols(layout === "list" ? 1 : columns.split(" ").length);
+      setWideList(layout === "list" && el.clientWidth >= 900);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -193,7 +207,7 @@ export function GameGrid({
       ro.disconnect();
       mo.disconnect();
     };
-  }, [ungroupedGames.length, groupItems.length, layout, pinnedOnly]);
+  }, [ungroupedGames.length, groupItems.length, layout, pinnedOnly, hasShortcuts]);
 
   const [visibleRange, setVisibleRange] = useState({ from: 0, to: 24, rowH: 260 });
   useEffect(() => {
@@ -229,30 +243,46 @@ export function GameGrid({
       );
     };
     update();
+    // Row spacing can change even if the grid keeps the same number of columns.
+    const resize = new ResizeObserver(update);
+    resize.observe(grid);
     scroller.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     return () => {
+      resize.disconnect();
       scroller.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
     };
-  }, [cols, ungroupedGames, focusKey, active, layout]);
+  }, [cols, ungroupedGames, groupItems, focusKey, active, layout, split, pinCols]);
 
-  const focusables = useMemo(() => {
-    const keys: string[] = [];
+  // Keep arrow navigation in visual order, including any pins that wrap below the shortcut.
+  const focusRows = useMemo(() => {
+    const rows: string[][] = [];
+    const appendRows = (keys: string[], width: number) => {
+      for (let i = 0; i < keys.length; i += width) rows.push(keys.slice(i, i + width));
+    };
+    const groupKeys: string[] = [];
     for (const item of groupItems) {
-      keys.push(`group:${item.group.id}`);
+      groupKeys.push(`group:${item.group.id}`);
       if (item.expanded) {
-        for (const g of item.members) keys.push(`member:${g.id}`);
+        for (const g of item.members) groupKeys.push(`member:${g.id}`);
       }
     }
-    for (const g of pinnedGames) keys.push(`game:${g.id}`);
-    for (const g of ungroupedGames) keys.push(`game:${g.id}`);
-    return keys;
-  }, [groupItems, pinnedGames, ungroupedGames]);
+    appendRows(groupKeys, cols);
+    const firstPinRow = rows.length;
+    appendRows(pinnedGames.map(g => gameOrderKey(g.id)), pinCols);
+    if (recentGame) {
+      const key = `recent:${recentGame.id}`;
+      if (split) rows[firstPinRow].push(key);
+      else rows.push([key]);
+    }
+    if (!pinnedOnly) appendRows(ungroupedGames.map(g => gameOrderKey(g.id)), cols);
+    return rows;
+  }, [groupItems, cols, pinnedGames, pinCols, recentGame, split, pinnedOnly, ungroupedGames]);
 
   useEffect(() => {
-    onFocusablesChange?.(focusables);
-  }, [focusables, onFocusablesChange]);
+    onFocusRowsChange?.(focusRows);
+  }, [focusRows, onFocusRowsChange]);
 
   useEffect(() => {
     if (!focusKey) return;
@@ -353,9 +383,9 @@ export function GameGrid({
       return {
         x,
         y,
-        offsetX: session.offsetX,
-        offsetY: session.offsetY,
-        width: session.width,
+        offsetX: 64,
+        offsetY: 36,
+        width: 128,
         title: group?.name ?? "Group",
         cover: members[0] ? coverSrc(members[0], coverMapRef.current[members[0].id]) : null,
         initial: (group?.name ?? "?").trim().charAt(0).toUpperCase() || "?",
@@ -416,7 +446,7 @@ export function GameGrid({
         ? 1
         : cols - remainder;
 
-  if (groupItems.length === 0 && ungroupedGames.length === 0 && pinnedGames.length === 0) {
+  if (groupItems.length === 0 && ungroupedGames.length === 0 && !hasShortcuts) {
     return (
       <div className="empty empty-filter">
         <div className="empty-art" aria-hidden>
@@ -433,76 +463,28 @@ export function GameGrid({
   const activeKey = drag ? libraryDragKey(drag) : null;
   const dropKey = dropTargetKey(dropTarget);
 
+  const shortcut = (game: Game, index: number, recent = false) => (
+    <GameTile key={game.id} game={game} index={index} recent={recent}
+      layout={layout} onTogglePin={onTogglePin} coverDataUrl={coverMap[game.id]} groups={groups}
+      focusActive={focusKey === `${recent ? "recent" : "game"}:${game.id}`}
+      selectMode={selectMode} selected={selectedIds?.has(game.id)}
+      onToggleSelect={onToggleSelect} onOpen={onOpen} onLaunch={onLaunch}
+      onHide={onHide} onOpenFolder={onOpenFolder} onOpenSaveFolder={onOpenSaveFolder}
+      onAddToGroup={onRequestAddToGroup} onCreateGroup={onCreateGroup} />
+  );
+  const shortcutLayout = layout === "list" ? "library-list" : "game-grid";
+
   return (
     <div className="library-sections">
       {groupItems.length > 0 && (
         <section className="library-section groups-section">
           <h3 className="section-label">Groups</h3>
           <div className={layout === "list" ? "library-list groups-list" : "game-grid groups-grid"}>
-            {groupItems.map((item, index) => {
-              if (item.expanded) {
-                return (
-                  <div key={item.group.id} className="group-expand-band">
-                    <button
-                      type="button"
-                      className={`tile group-collapse-tile${layout === "list" ? " tile-list group-list-collapse" : ""}${
-                        dropKey === `group:${item.group.id}` ? " drop-target" : ""
-                      }${focusKey === `group:${item.group.id}` ? " tile-focused" : ""}`}
-                      style={
-                        {
-                          animationDelay: `${Math.min(index, 12) * 0.02}s`,
-                          "--group-accent": item.accent,
-                        } as React.CSSProperties
-                      }
-                      data-focus-key={`group:${item.group.id}`}
-                      data-drop-group={item.group.id}
-                      onClick={() => onExpandedGroupChange(null)}
-                      title="Collapse group"
-                    >
-                      <div className="cover group-collapse-cover">
-                        <span className="group-collapse-label">{item.group.name}</span>
-                        <span className="group-collapse-meta">
-                          {item.members.length} · click to stack
-                        </span>
-                      </div>
-                      <div className="tile-title">{item.group.name}</div>
-                      <div className="tile-store">Collapse</div>
-                    </button>
-                    {item.members.map((game, i) => (
-                      <GameTile
-                        layout={layout}
-                        onTogglePin={onTogglePin}
-                        key={`${item.group.id}:${game.id}`}
-                        game={game}
-                        index={i}
-                        coverDataUrl={coverMap[game.id]}
-                        groups={groups}
-                        inGroup={item.group}
-                        groupAccent={item.accent}
-                        expandIndex={i}
-                        focusActive={focusKey === `member:${game.id}`}
-                        selectMode={selectMode}
-                        selected={selectedIds?.has(game.id) ?? false}
-                        onToggleSelect={onToggleSelect}
-                        onOpen={onOpen}
-                        onLaunch={onLaunch}
-
-                        onHide={onHide}
-                        onOpenFolder={onOpenFolder}
-                        onOpenSaveFolder={onOpenSaveFolder}
-                        onAddToGroup={onRequestAddToGroup}
-                        onCreateGroup={onCreateGroup}
-                        onRemoveFromGroup={() => onRemoveFromGroup(item.group, game)}
-                      />
-                    ))}
-                  </div>
-                );
-              }
-
-              return (
+            {groupItems.map((item, index) => (
+              <div key={item.group.id} className="group-expand-band">
                 <GroupTile
                   layout={layout}
-                  key={item.group.id}
+                  expanded={item.expanded}
                   group={item.group}
                   members={item.members}
                   coverMap={coverMap}
@@ -513,31 +495,63 @@ export function GameGrid({
                   onPointerDragStart={(e, g) =>
                     beginPointerSession(e, { type: "group", groupId: g.id })
                   }
-                  onOpen={() => onExpandedGroupChange(item.group.id)}
+                  onOpen={() => onExpandedGroupChange(item.expanded ? null : item.group.id)}
                   onRename={onRenameGroup}
                   onDelete={onDeleteGroup}
                   onAddGames={() => onAddGamesToGroup(item.group)}
                 />
-              );
-            })}
+                {item.expanded && item.members.map((game, i) => (
+                  <GameTile
+                    layout={layout}
+                    onTogglePin={onTogglePin}
+                    key={`${item.group.id}:${game.id}`}
+                    game={game}
+                    index={i}
+                    coverDataUrl={coverMap[game.id]}
+                    groups={groups}
+                    inGroup={item.group}
+                    expandIndex={i}
+                    focusActive={focusKey === `member:${game.id}`}
+                    selectMode={selectMode}
+                    selected={selectedIds?.has(game.id) ?? false}
+                    onToggleSelect={onToggleSelect}
+                    onOpen={onOpen}
+                    onLaunch={onLaunch}
+                    onHide={onHide}
+                    onOpenFolder={onOpenFolder}
+                    onOpenSaveFolder={onOpenSaveFolder}
+                    onAddToGroup={onRequestAddToGroup}
+                    onCreateGroup={onCreateGroup}
+                    onRemoveFromGroup={() => onRemoveFromGroup(item.group, game)}
+                  />
+                ))}
+              </div>
+            ))}
           </div>
         </section>
       )}
 
       <section className="library-section games-section">
-        {pinnedGames.length > 0 && <div className="pinned-games">
-          <h3 className="section-label">Pinned games</h3>
-          <div className={layout === "list" ? "library-list" : "game-grid"}>
-            {pinnedGames.map((game, index) => <GameTile key={game.id} game={game} index={index}
-              layout={layout} onTogglePin={onTogglePin} coverDataUrl={coverMap[game.id]} groups={groups}
-              focusActive={focusKey === `game:${game.id}`} selectMode={selectMode} selected={selectedIds?.has(game.id)}
-              onToggleSelect={onToggleSelect} onOpen={onOpen} onLaunch={onLaunch}
-              onHide={onHide} onOpenFolder={onOpenFolder} onOpenSaveFolder={onOpenSaveFolder}
-              onAddToGroup={onRequestAddToGroup} onCreateGroup={onCreateGroup} />)}
-          </div>
+        {hasShortcuts && <div
+          className={`library-shortcuts${split ? " split" : ""}`}
+          style={split ? {
+            gridTemplateColumns: `repeat(${pinCols}, minmax(0, 1fr)) 1px repeat(${Math.max(1, cols - pinCols)}, minmax(0, 1fr))`,
+          } : undefined}
+        >
+          {pinnedGames.length > 0 && <div className="pinned-games" style={split ? { gridColumn: `span ${pinCols}` } : undefined}>
+            <div className="shortcut-heading"><h3 className="section-label">Pinned games</h3></div>
+            <div className={shortcutLayout} ref={pinnedOnly ? gamesGridRef : undefined}>
+              {pinnedGames.map((game, index) => shortcut(game, index))}
+            </div>
+          </div>}
+          {split && <div className="shortcut-divider" aria-hidden />}
+          {recentGame && <div className="recent-game">
+            <div className="shortcut-heading"><h3 className="section-label">Recently played</h3></div>
+            <div className={shortcutLayout}>{shortcut(recentGame, 0, true)}</div>
+          </div>}
         </div>}
         {!pinnedOnly && <>
-        {(groupItems.length > 0 || pinnedGames.length > 0) && <h3 className="section-label">Games</h3>}
+        {(groupItems.length > 0 || hasShortcuts) && <h3 className="section-label">All games</h3>}
         <div className={layout === "list" ? "library-list" : "game-grid"} ref={gamesGridRef}>
           {visibleRange.from > 0 ? (
             <div

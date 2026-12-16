@@ -6,7 +6,7 @@ use crate::igdb::IgdbAuth;
 use crate::launch;
 use crate::metadata;
 use crate::models::{
-    AppSettings, CoverChoiceGroup, DuplicateGroup, Game, GameGroup, GameStats, LibraryOverview,
+    AppSettings, CoverChoiceGroup, DuplicateGroup, Game, GameGroup, GameStats, GroupMove, LibraryOverview,
     LibraryStats, PlayniteImportResult, ScanStoreProgress,
 };
 use crate::playnite;
@@ -170,6 +170,11 @@ pub fn add_manual_game(state: State<AppState>, path: String) -> Result<Game, Str
 #[tauri::command]
 pub fn get_settings(state: State<AppState>) -> Result<AppSettings, String> {
     with_db(&state, |db| db.get_settings())
+}
+
+#[tauri::command]
+pub fn save_library_view(state: State<AppState>, changes: AppSettings) -> Result<(), String> {
+    with_db(&state, |db| db.save_library_view(&changes))
 }
 
 #[tauri::command]
@@ -509,6 +514,14 @@ pub fn rename_group(state: State<AppState>, id: String, name: String) -> Result<
 #[tauri::command]
 pub fn delete_group(state: State<AppState>, id: String) -> Result<(), String> {
     with_db(&state, |db| db.delete_group(&id))
+}
+
+#[tauri::command]
+pub fn move_group_games(
+    state: State<AppState>,
+    moves: Vec<GroupMove>,
+) -> Result<(Vec<GameGroup>, Vec<GroupMove>), String> {
+    with_db(&state, |db| db.move_group_games(&moves))
 }
 
 #[tauri::command]

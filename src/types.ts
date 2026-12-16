@@ -112,8 +112,8 @@ export interface AppSettings {
   steamGridDbApiKey: string | null;
   sortBy: string | null;
   theme: string | null;
+  uiScale: number | null;
   cardScale: number | null;
-  translucency?: number | null;
   libraryOrder: string | null;
   showTitles: boolean | null;
   showStoreLabels: boolean | null;
@@ -192,8 +192,6 @@ export interface YearInReview {
 }
 
 export interface LibraryOverview {
-  minecraftMinutes: number | null;
-  minecraftRunning: boolean;
   hoursThisWeek: number;
   minutesThisWeek: number;
   mostPlayed: TopPlayedGame | null;
@@ -426,17 +424,16 @@ export function isThemeId(v: string | null | undefined): v is ThemeId {
   );
 }
 
-/** Base card min width in px at scale 1. */
-export const CARD_MIN_BASE = 150;
-
-export function cardMinPx(scale: number): number {
-  const s = Math.min(1.4, Math.max(0.7, scale || 1));
-  return Math.round(CARD_MIN_BASE * s);
-}
+/** Density sets the cover width at 1.00×. Card scale adjusts it independently. */
+const gridSizes = {
+  cozy: { width: 174, rowGap: "1.45rem" },
+  normal: { width: 150, rowGap: "1.1rem" },
+  compact: { width: 126, rowGap: "0.7rem" },
+} satisfies Record<GridDensity, { width: number; rowGap: string }>;
 
 export interface AppearancePrefs {
-  translucency?: number;
   theme: ThemeId;
+  uiScale: number;
   cardScale: number;
   showTitles?: boolean;
   showStoreLabels?: boolean;
@@ -446,43 +443,29 @@ export interface AppearancePrefs {
   reduceMotion?: boolean;
 }
 
-function densityGap(d: GridDensity): string {
-  if (d === "cozy") return "1.45rem";
-  if (d === "compact") return "0.7rem";
-  return "1.1rem";
-}
-
 function cornerRadius(c: CoverCorners): string {
   if (c === "round") return "22px";
   if (c === "sharp") return "4px";
-  return "14px";
+  return "8px";
 }
 
 function shapeRatio(s: CoverShape): string {
   return s === "square" ? "1 / 1" : "2 / 3";
 }
 
-export function applyAppearance(prefs: AppearancePrefs | ThemeId, cardScaleArg?: number) {
-  // Back-compat: older call sites used applyAppearance(theme, cardScale)
-  const prefsObj: AppearancePrefs =
-    typeof prefs === "string"
-      ? { theme: prefs, cardScale: cardScaleArg ?? 1 }
-      : prefs;
-
+export function applyAppearance(prefsObj: AppearancePrefs) {
   const theme = prefsObj.theme;
-  const cardScale = prefsObj.cardScale;
-  const translucency = Math.max(0, Math.min(70, prefsObj.translucency ?? 15));
-  document.documentElement.style.setProperty("--window-opacity", String(1 - translucency / 100));
+  const cardScale = Math.min(1.4, Math.max(0.7, prefsObj.cardScale || 1));
   const showTitles = prefsObj.showTitles !== false;
   const showStoreLabels = prefsObj.showStoreLabels !== false;
-  const density = prefsObj.gridDensity ?? "normal";
+  const grid = gridSizes[prefsObj.gridDensity ?? "normal"];
   const corners = prefsObj.coverCorners ?? "soft";
   const shape = prefsObj.coverShape ?? "portrait";
   const reduceMotion = prefsObj.reduceMotion === true;
 
   document.documentElement.setAttribute("data-theme", theme);
-  document.documentElement.style.setProperty("--card-min", `${cardMinPx(cardScale)}px`);
-  document.documentElement.style.setProperty("--grid-gap", densityGap(density));
+  document.documentElement.style.setProperty("--card-min", Math.round(grid.width * cardScale) + "px");
+  document.documentElement.style.setProperty("--grid-row-gap", grid.rowGap);
   document.documentElement.style.setProperty("--cover-radius", cornerRadius(corners));
   document.documentElement.style.setProperty("--cover-ratio", shapeRatio(shape));
 
@@ -493,8 +476,8 @@ export function applyAppearance(prefs: AppearancePrefs | ThemeId, cardScaleArg?:
 
 export function appearanceFromSettings(s: AppSettings): AppearancePrefs {
   return {
-    translucency: s.translucency ?? 15,
-    theme: isThemeId(s.theme) ? s.theme : "emerald",
+    theme: isThemeId(s.theme) ? s.theme : "amber",
+    uiScale: s.uiScale != null && s.uiScale >= 85 && s.uiScale <= 125 ? s.uiScale : 100,
     cardScale: typeof s.cardScale === "number" && s.cardScale > 0 ? s.cardScale : 1,
     showTitles: s.showTitles !== false,
     showStoreLabels: s.showStoreLabels !== false,

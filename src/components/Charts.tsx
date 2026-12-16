@@ -14,7 +14,7 @@ interface Props {
 export function BarChart({
   title,
   points,
-  color = "#3ecf8e",
+  color = "var(--accent)",
   emptyText = "No data yet — play to build this chart.",
   formatValue = (v) => String(Math.round(v)),
 }: Props) {

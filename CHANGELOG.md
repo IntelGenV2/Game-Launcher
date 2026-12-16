@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.0.0
+
+Studio 256 has a new look across the desktop and Big Picture. Brushed metal, recessed buttons and warm amber accents frame your games. You can still choose your own accent color in **Settings → Appearance**.
+
+### Jump back in
+
+- **Recently Played** puts one game beside **Pinned Games**. It shows the last available game you played that isn't already pinned, and leaves it in its usual group or library spot.
+- **Undo** puts games back in their original positions after a group move. It works for a single game or a whole selection.
+- **Random**, **Select**, **Add** and **Refresh** now sit together beside the Grid and List controls.
+
+### Make it fit
+
+- Adjust **UI scale** from 85% to 125% and resize game covers separately with **Card scale**. Each slider has its own Reset button.
+- **Cozy** gives covers more room. **Compact** fits more games on screen. Sliders now use your theme color on a dark track, including Crimson.
+- The rounded window keeps the close button within reach, even during startup. Update checks start as soon as you open the launcher.
+
+### A new cartridge and quieter controls
+
+- The silent C64-inspired intro draws the cartridge, seats it in the matching socket and lights up the circuit traces. The new cartridge icon also appears on Windows shortcuts and existing taskbar pins.
+- Short mechanical clicks replace the electronic beeps. Adjust **UI sounds** for both desktop and Big Picture, or set it to 0% for silence. Game volume stays the same.
+- Minecraft Java and Bedrock playtime now appears in regular game stats. Overlapping sessions still count once.
+
 ## 0.3.13
 
 - Fixed a window restore bug that could leave the launcher larger than the desktop. Oversized windows reopen within the usable screen area, and you can drag any edge or corner to resize.

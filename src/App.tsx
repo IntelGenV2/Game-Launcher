@@ -1,4 +1,5 @@
 ﻿import { invoke } from "@tauri-apps/api/core";
+import { playDesktopAction } from "./sounds";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -13,7 +14,7 @@ import { GameGrid } from "./components/GameGrid";
 import { GroupAddModal } from "./components/GroupAddModal";
 import { GroupNameModal } from "./components/GroupNameModal";
 import { LibraryFilters } from "./components/LibraryFilters";
-import { Titlebar } from "./components/Titlebar";
+import { Titlebar, WindowClose } from "./components/Titlebar";
 import { StartupIntro } from "./components/StartupIntro";
 import { RandomPickModal } from "./components/RandomPickModal";
 import { filterLibrary } from "./library";
@@ -55,12 +56,20 @@ import {
 } from "./types";
 import "./styles/theme.css";
 import "./styles/App.css";
+import "./styles/Console.css";
 
 const loadBigPicture = () =>
   import("./components/BigPicture").then((m) => ({ default: m.BigPicture }));
 const BigPicture = lazy(loadBigPicture);
 
 const COVER_PICK_KEY = "intelgen.coverPickDismissed";
+
+type GroupMove = {
+  gameId: string;
+  fromGroup: string | null;
+  toGroup: string | null;
+  position?: number | null;
+};
 
 type CoverUpdatedPayload = {
   id: string;
@@ -126,7 +135,8 @@ function App() {
   const [settings, setSettings] = useState<AppSettings>({
     steamGridDbApiKey: null,
     sortBy: "name",
-    theme: "emerald",
+    theme: "amber",
+    uiScale: 100,
     cardScale: 1,
     libraryOrder: null,
     showTitles: true,
@@ -163,7 +173,8 @@ function App() {
   const [bulkAddOpen, setBulkAddOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  const [focusables, setFocusables] = useState<string[]>([]);
+  const [focusRows, setFocusRows] = useState<string[][]>([]);
+  const focusables = useMemo(() => focusRows.flat(), [focusRows]);
   const [navActive, setNavActive] = useState(false);
   const [mainView, setMainView] = useState<MainView>("library");
   const [storeFlyout, setStoreFlyout] = useState(false);
@@ -203,9 +214,21 @@ function App() {
     }
   }, []);
 
+  const appliedScale = useRef<number | null>(null);
+  const previewAppearance = useCallback((prefs: AppearancePrefs) => {
+    applyAppearance(prefs);
+    if (appliedScale.current === prefs.uiScale) return;
+    appliedScale.current = prefs.uiScale;
+    // Native zoom keeps popups, hit testing and viewport breakpoints in sync.
+    void getCurrentWebview().setZoom(prefs.uiScale / 100).catch(() => {
+      appliedScale.current = null;
+      showToast("Could not apply UI scale", true);
+    });
+  }, [showToast]);
+
   const applySettingsAppearance = useCallback((s: AppSettings) => {
-    applyAppearance(appearanceFromSettings(s));
-  }, []);
+    previewAppearance(appearanceFromSettings(s));
+  }, [previewAppearance]);
 
   const refreshGroups = useCallback(async () => {
     try {
@@ -451,20 +474,16 @@ function App() {
   }, [games, groups]);
 
   const persistLibraryOrder = useCallback(
-    (nextOrder: string[], forceCustom = false) => {
-      const reconciled = reconcileLibraryOrder(nextOrder, games, groups);
+    (nextOrder: string[], forceCustom = false, orderGroups = groups) => {
+      const reconciled = reconcileLibraryOrder(nextOrder, games, orderGroups);
       setLibraryOrder(reconciled);
       const nextSort: SortMode = forceCustom ? "custom" : sortBy;
       if (forceCustom) setSortBy("custom");
-      const nextSettings: AppSettings = {
-        ...settings,
-        sortBy: nextSort,
-        libraryOrder: JSON.stringify(reconciled),
-      };
-      setSettings(nextSettings);
-      invoke("save_settings", { settings: nextSettings }).catch(() => undefined);
+      const changes = { sortBy: nextSort, libraryOrder: JSON.stringify(reconciled) };
+      setSettings(previous => ({ ...previous, ...changes }));
+      void invoke("save_library_view", { changes }).catch(error => showToast(String(error), true));
     },
-    [games, groups, settings, sortBy],
+    [games, groups, sortBy, showToast],
   );
 
   /** Snapshot visible order so switching to Custom doesn't reshuffle games. */
@@ -606,7 +625,6 @@ function App() {
     (async () => {
       try {
         const webview = getCurrentWebview();
-        const win = getCurrentWindow();
         unlisten = await webview.onDragDropEvent(async (event) => {
           if (event.payload.type !== "drop") return;
           const paths = event.payload.paths.filter((p) =>
@@ -619,7 +637,7 @@ function App() {
 
           let groupId: string | null = null;
           try {
-            const factor = await win.scaleFactor();
+            const factor = window.devicePixelRatio;
             const { x, y } = event.payload.position;
             const el = document.elementFromPoint(x / factor, y / factor) as HTMLElement | null;
             groupId = el?.closest<HTMLElement>("[data-drop-group]")?.dataset.dropGroup ?? null;
@@ -785,12 +803,12 @@ function App() {
     if (main) libraryScrollRef.current = main.scrollTop;
   }
 
-  function openGame(game: Game) {
+  function openGame(game: Game, tileKey?: string) {
     captureLibraryScroll();
     const reduce = document.body.classList.contains("reduce-motion");
-    const tile = document.querySelector(
-      `[data-focus-key="game:${CSS.escape(game.id)}"] .cover, [data-focus-key="member:${CSS.escape(game.id)}"] .cover`,
-    ) as HTMLElement | null;
+    const tile = document.querySelector<HTMLElement>(tileKey
+      ? `[data-focus-key="${CSS.escape(tileKey)}"] .cover`
+      : `[data-focus-key="game:${CSS.escape(game.id)}"] .cover, [data-focus-key="member:${CSS.escape(game.id)}"] .cover`);
     const from = tile?.getBoundingClientRect();
     window.clearTimeout(flyTimer.current);
     if (tile && from && from.width > 8 && !reduce) {
@@ -818,10 +836,9 @@ function App() {
     setRandomOpen(true);
   }
 
-  async function saveViewSettings(changes: Partial<AppSettings>) {
-    const next = { ...settings, ...changes };
-    await invoke("save_settings", { settings: next });
-    setSettings(next);
+  async function saveViewSettings(changes: Pick<AppSettings, "libraryLayout">) {
+    await invoke("save_library_view", { changes });
+    setSettings(previous => ({ ...previous, ...changes }));
   }
 
   const layout = settings.libraryLayout === "list" ? "list" : "grid";
@@ -885,20 +902,50 @@ function App() {
     setExpandedGroupId(group.id);
   }
 
-  async function handleAddToGroup(game: Game, group: GameGroup) {
+  async function applyGroupMoves(moves: GroupMove[], order: string[]) {
+    const [updated, inverse] = await invoke<[GameGroup[], GroupMove[]]>("move_group_games", { moves });
+    setGroups(updated);
+    setAddToGroupTarget(current => current ? updated.find(g => g.id === current.id) ?? null : null);
+    persistOrderRef.current(order, false, updated);
+    return inverse;
+  }
+
+  async function moveGames(ids: string[], destination: GameGroup | null) {
+    const toGroup = destination?.id ?? null;
+    const moves = ids.map(gameId => ({
+      gameId, toGroup,
+      fromGroup: groups.find(group => group.gameIds.includes(gameId))?.id ?? null,
+    })).filter(move => move.fromGroup !== toGroup);
+    if (!moves.length) {
+      showToast("Those games are already in this group");
+      return false;
+    }
+    const previous = libraryOrderRef.current;
+    const order = [...previous];
+    const source = groups.find(g => g.id === moves[0].fromGroup);
+    if (!destination && source) {
+      const index = order.indexOf(groupOrderKey(source.id));
+      order.splice(index < 0 ? order.length : index + 1, 0, ...moves.map(m => gameOrderKey(m.gameId)));
+    }
     try {
-      await invoke<GameGroup>("add_game_to_group", {
-        groupId: group.id,
-        gameId: game.id,
+      const undo = await applyGroupMoves(moves, order);
+      const message = destination
+        ? `Moved ${moves.length === 1 ? "game" : moves.length + " games"} to "${destination.name}"`
+        : `Removed from "${source?.name}"`;
+      showToast(message, false, () => {
+        void applyGroupMoves(undo, previous)
+          .then(() => showToast("Move undone"))
+          .catch(e => showToast(String(e), true));
       });
-      await refreshGroups();
-      const seeded = captureCurrentOrder().filter((k) => k !== gameOrderKey(game.id));
-      persistLibraryOrder(seeded, sortBy === "custom");
-      showToast(`Added to "${group.name}"`);
-      setAddGameToGroupTarget(null);
+      return true;
     } catch (e) {
       showToast(String(e), true);
+      return false;
     }
+  }
+
+  async function handleAddToGroup(game: Game, group: GameGroup) {
+    if (await moveGames([game.id], group)) setAddGameToGroupTarget(null);
   }
 
   function handleRenameGroup(group: GameGroup) {
@@ -932,45 +979,23 @@ function App() {
     }
   }
 
-  async function handleRemoveFromGroup(group: GameGroup, game: Game) {
-    try {
-      const updated = await invoke<GameGroup>("remove_game_from_group", {
-        groupId: group.id,
-        gameId: game.id,
-      });
-      await refreshGroupsLocal(updated);
-      const gKey = groupOrderKey(group.id);
-      const next = libraryOrder.filter((k) => k !== gameOrderKey(game.id));
-      const idx = next.indexOf(gKey);
-      if (idx >= 0) next.splice(idx + 1, 0, gameOrderKey(game.id));
-      else next.push(gameOrderKey(game.id));
-      persistLibraryOrder(next, sortBy === "custom");
-      showToast(`Removed from "${group.name}"`);
-    } catch (e) {
-      showToast(String(e), true);
-    }
-  }
-
   function persistSort(v: SortMode) {
     setSortBy(v);
-    const next = { ...settings, sortBy: v, libraryOrder: JSON.stringify(libraryOrder) };
-    setSettings(next);
-    invoke("save_settings", { settings: next }).catch(() => undefined);
+    const changes = { sortBy: v, libraryOrder: JSON.stringify(libraryOrder) };
+    setSettings(previous => ({ ...previous, ...changes }));
+    void invoke("save_library_view", { changes }).catch(error => showToast(String(error), true));
   }
 
-  // Save order when leaving the app
+  // View changes must never write back a stale theme or credentials.
   useEffect(() => {
+    if (loading) return;
     const save = () => {
-      const payload: AppSettings = {
-        ...settings,
-        sortBy,
-        libraryOrder: JSON.stringify(libraryOrder),
-      };
-      invoke("save_settings", { settings: payload }).catch(() => undefined);
+      const changes = { sortBy, libraryOrder: JSON.stringify(libraryOrder) };
+      void invoke("save_library_view", { changes }).catch(() => undefined);
     };
     window.addEventListener("beforeunload", save);
     return () => window.removeEventListener("beforeunload", save);
-  }, [settings, sortBy, libraryOrder]);
+  }, [loading, sortBy, libraryOrder]);
 
   const modalOpen =
     randomOpen || systemOpen || settingsOpen ||
@@ -985,16 +1010,6 @@ function App() {
     (dx: number, dy: number) => {
       const keys = focusablesRef.current;
       if (keys.length === 0) return;
-      const colsGuess = document.querySelector('.games-section .library-list') ? 1 : Math.max(
-        1,
-        Math.floor(
-          ((document.querySelector(".game-grid") as HTMLElement | null)?.clientWidth ?? 600) /
-            ((parseFloat(
-              getComputedStyle(document.documentElement).getPropertyValue("--card-min"),
-            ) || 150) +
-              18),
-        ),
-      );
       setNavActive(true);
       let idx = focusKeyRef.current ? keys.indexOf(focusKeyRef.current) : -1;
       if (idx < 0) {
@@ -1004,11 +1019,17 @@ function App() {
       if (dx !== 0) {
         idx = Math.max(0, Math.min(keys.length - 1, idx + dx));
       } else if (dy !== 0) {
-        idx = Math.max(0, Math.min(keys.length - 1, idx + dy * colsGuess));
+        const row = focusRows.findIndex(items => items.includes(keys[idx]));
+        const next = focusRows[row + dy];
+        if (row >= 0 && next) {
+          const col = focusRows[row].indexOf(keys[idx]);
+          setFocusKey(next[Math.min(col, next.length - 1)]);
+        }
+        return;
       }
       setFocusKey(keys[idx]);
     },
-    [],
+    [focusRows],
   );
 
   const activateFocus = useCallback(() => {
@@ -1026,7 +1047,7 @@ function App() {
       setExpandedGroupId((cur) => (cur === id ? null : id));
       return;
     }
-    if ((key.startsWith("game:") || key.startsWith("member:"))) {
+    if (key.startsWith("game:") || key.startsWith("member:") || key.startsWith("recent:")) {
       const id = key.slice(key.indexOf(":") + 1);
       const game = games.find((g) => g.id === id);
       if (!game) return;
@@ -1078,42 +1099,17 @@ function App() {
     exitSelectMode();
   }, [selectedIds, games, exitSelectMode, showToast]);
 
-  const handleBulkAddToGroup = useCallback(
-    async (group: GameGroup) => {
-      const ids = [...selectedIds];
-      let n = 0;
-      for (const id of ids) {
-        const g = games.find((x) => x.id === id);
-        if (!g || group.gameIds.includes(id)) continue;
-        try {
-          await invoke("add_game_to_group", { groupId: group.id, gameId: id });
-          n++;
-        } catch {
-          /* skip failures */
-        }
-      }
-      await refreshGroups();
-      const seeded = captureCurrentOrder().filter((k) => !ids.includes(k.slice(5)));
-      persistLibraryOrder(seeded, sortBy === "custom");
-      showToast(`Added ${n} to "${group.name}"`);
+  async function handleBulkAddToGroup(group: GameGroup) {
+    if (await moveGames([...selectedIds], group)) {
       setBulkAddOpen(false);
       exitSelectMode();
-    },
-    [
-      selectedIds,
-      games,
-      refreshGroups,
-      captureCurrentOrder,
-      persistLibraryOrder,
-      sortBy,
-      showToast,
-      exitSelectMode,
-    ],
-  );
+    }
+  }
 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" && e.target instanceof Element && e.target.closest("[data-window-controls]")) return;
       if (introTheme !== null) {
         if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
           e.preventDefault();
@@ -1125,6 +1121,7 @@ function App() {
         if (e.key === "Escape") {
           setRandomOpen(false);
           setSystemOpen(false);
+          if (settingsOpen) applySettingsAppearance(settings);
           setSettingsOpen(false);
           setAddToGroupTarget(null);
           setAddGameToGroupTarget(null);
@@ -1218,6 +1215,10 @@ function App() {
   }, [
     introTheme,
     finishIntro,
+    modalOpen,
+    settingsOpen,
+    settings,
+    applySettingsAppearance,
     addMenuOpen,
     selectedGame,
     selectMode,
@@ -1282,7 +1283,7 @@ function App() {
     if (!loading && games.length === 0) {
       return {
         title: "No games found",
-        body: "Install a store library or add a game manually, then hit Rescan.",
+        body: "Choose Add to pick a game, or Refresh to scan your installed games.",
       };
     }
     if (query.trim()) {
@@ -1301,15 +1302,16 @@ function App() {
       return { title: "No hidden games", body: "Hidden titles stay out of the main grid until you restore them." };
     }
     if (storeFilterActive) {
-      return { title: "No games from this store", body: "Rescan, or pick another source in Stores." };
+      return { title: "No games from this store", body: "Refresh the library or pick another source in Stores." };
     }
-    return { title: "No games match", body: "Try clearing filters or running a rescan." };
+    return { title: "No games match", body: "Try clearing filters or refreshing the library." };
   })();
 
   return (
     <>
     {introTheme !== null && <StartupIntro theme={introTheme} onFinish={finishIntro} />}
-    <div className={`app-window${bigPicture ? " bp-open" : ""}`} inert={introTheme !== null}>
+    <div className={`app-window${bigPicture ? " bp-open" : ""}`} inert={introTheme !== null}
+      onClickCapture={bigPicture ? undefined : event => playDesktopAction(event.target)}>
       <Titlebar onError={showToast}>
         <div className="topbar">
           {mainView === "library" && !selectedGame && (
@@ -1374,98 +1376,6 @@ function App() {
               />
             </div>
           )}
-          <div className="top-actions">
-            {mainView === "library" && !selectedGame && (
-              <>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Random game"
-                  data-tip="Random"
-                  onClick={handleRandomLaunch}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden>
-                    <path
-                      fill="currentColor"
-                      d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM7.5 18c-.83 0-1.5-.67-1.5-1.5S6.67 15 7.5 15s1.5.67 1.5 1.5S8.33 18 7.5 18zm0-9C6.67 9 6 8.33 6 7.5S6.67 6 7.5 6 9 6.67 9 7.5 8.33 9 7.5 9zm4.5 4.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4.5 4.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm0-9c-.83 0-1.5-.67-1.5-1.5S15.67 6 16.5 6s1.5.67 1.5 1.5S17.33 9 16.5 9z"
-                    />
-                  </svg>
-                </button>
-                <div className="icon-menu" ref={addMenuRef}>
-                  <button
-                    type="button"
-                    className={`icon-btn${addMenuOpen ? " active" : ""}`}
-                    aria-label="Add"
-                    data-tip="Add"
-                    aria-expanded={addMenuOpen}
-                    aria-haspopup="menu"
-                    onClick={() => setAddMenuOpen((v) => !v)}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden>
-                      <path
-                        fill="currentColor"
-                        d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5z"
-                      />
-                    </svg>
-                  </button>
-                  {addMenuOpen && (
-                    <div className="icon-menu-panel" role="menu">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setAddMenuOpen(false);
-                          void handleAddManual();
-                        }}
-                      >
-                        Game
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setAddMenuOpen(false);
-                          void handleCreateGroup();
-                        }}
-                      >
-                        Group
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className={`icon-btn${selectMode ? " active" : ""}`}
-                  aria-label={selectMode ? "Exit select" : "Select"}
-                  data-tip="Select"
-                  aria-pressed={selectMode}
-                  onClick={toggleSelectMode}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden>
-                    <path
-                      fill="currentColor"
-                      d="M9 3h6v2H9V3zm-4 4h14v2H5V7zm2 4h10v2H7v-2zm2 4h6v2H9v-2zm-2 4h10v2H7v-2z"
-                    />
-                  </svg>
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={scanning ? "Scanning" : "Rescan"}
-              data-tip={scanning ? "Scanning..." : "Rescan"}
-              onClick={() => void handleRescan()}
-              disabled={scanning}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden className={scanning ? "spin" : undefined}>
-                <path
-                  fill="currentColor"
-                  d="M12 6V3L8 7l4 4V8c2.76 0 5 2.24 5 5a5 5 0 0 1-8.9 3.1L6.7 17.5A7 7 0 0 0 19 13c0-3.87-3.13-7-7-7zm0 12v3l4-4-4-4v3a5 5 0 0 1-5-5c0-1.1.36-2.12.97-2.95l-1.4-1.41A7 7 0 0 0 5 13c0 3.87 3.13 7 7 7z"
-                />
-              </svg>
-            </button>
-          </div>
         </div>
       </Titlebar>
     <div
@@ -1481,6 +1391,7 @@ function App() {
               setSelectedId(null);
             }}
           >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v16H3zM10 4h4v16h-4zM16 5l4-1 3 15-4 1zM3 8h4m3 8h4" /></svg>
             <span className="sidebar-btn-label">Library</span>
             {!loading && <span className="sidebar-btn-meta">{stats.total}</span>}
           </button>
@@ -1493,6 +1404,7 @@ function App() {
               setMainView("stats");
             }}
           >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16v-5h2v5zm6 0V4h2v12zm6 0V8h2v8z" /></svg>
             <span className="sidebar-btn-label">Stats</span>
             {!loading && (
               <span className="sidebar-btn-meta">
@@ -1509,17 +1421,23 @@ function App() {
             className={`sidebar-btn${systemOpen ? " active" : ""}`}
             onClick={() => setSystemOpen(true)}
           >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3" /></svg>
             System
           </button>}
           <button
             type="button"
             className={`sidebar-btn${bigPicture ? " active" : ""}`}
+            data-silent
             onPointerEnter={() => void loadBigPicture()}
             onClick={() => void toggleBigPicture()}
           >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8m-4-3v3" /></svg>
             Big Picture
           </button>
-          <button type="button" className="sidebar-btn" onClick={() => setSettingsOpen(true)}>
+          <button type="button" className={`sidebar-btn${settingsOpen ? " active" : ""}`} onClick={() => setSettingsOpen(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" stroke="none" fillRule="evenodd" d="M10 1h4l.45 2.6 2.2.94L19 3.1 21 5l-1.45 2.4.92 2.13L23 10v4l-2.53.46-.92 2.14L21 19l-2 1.9-2.35-1.44-2.2.94L14 23h-4l-.45-2.6-2.2-.94L5 20.9 3 19l1.45-2.4-.92-2.14L1 14v-4l2.53-.47.92-2.13L3 5l2-1.9 2.35 1.44 2.2-.94zM16.2 12a4.2 4.2 0 1 0-8.4 0 4.2 4.2 0 1 0 8.4 0" />
+            </svg>
             Settings
           </button>
         </div>
@@ -1529,24 +1447,101 @@ function App() {
         {mainView === "library" && !selectedGame && <div className="library-viewbar">
           <span className="library-count">{filtered.length} games</span>
           {(query || libraryFilter !== "all" || storeFilter !== "all") && <button className="btn btn-subtle" onClick={() => { setQuery(""); setLibraryFilter("all"); setStoreFilter("all"); }}>Clear filters</button>}
+          <div className="library-actions" role="group" aria-label="Library actions">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Random game"
+              data-tip="Random"
+              onClick={handleRandomLaunch}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <path
+                  fill="currentColor"
+                  d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM7.5 18c-.83 0-1.5-.67-1.5-1.5S6.67 15 7.5 15s1.5.67 1.5 1.5S8.33 18 7.5 18zm0-9C6.67 9 6 8.33 6 7.5S6.67 6 7.5 6 9 6.67 9 7.5 8.33 9 7.5 9zm4.5 4.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4.5 4.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm0-9c-.83 0-1.5-.67-1.5-1.5S15.67 6 16.5 6s1.5.67 1.5 1.5S17.33 9 16.5 9z"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`icon-btn${selectMode ? " active" : ""}`}
+              aria-label={selectMode ? "Exit select" : "Select"}
+              data-tip="Select"
+              aria-pressed={selectMode}
+              onClick={toggleSelectMode}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <path
+                  fill="currentColor"
+                  d="M9 3h6v2H9V3zm-4 4h14v2H5V7zm2 4h10v2H7v-2zm2 4h6v2H9v-2zm-2 4h10v2H7v-2z"
+                />
+              </svg>
+            </button>
+            <div className="icon-menu" ref={addMenuRef}>
+              <button
+                type="button"
+                className={`icon-btn${addMenuOpen ? " active" : ""}`}
+                aria-label="Add"
+                data-tip="Add"
+                aria-expanded={addMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setAddMenuOpen((v) => !v)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <path
+                    fill="currentColor"
+                    d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5z"
+                  />
+                </svg>
+              </button>
+              {addMenuOpen && (
+                <div className="icon-menu-panel" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      void handleAddManual();
+                    }}
+                  >
+                    Game
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      void handleCreateGroup();
+                    }}
+                  >
+                    Group
+                  </button>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={scanning ? "Scanning library" : "Refresh library"}
+              data-tip={scanning ? "Scanning…" : "Refresh"}
+              onClick={() => void handleRescan()}
+              disabled={scanning}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden className={scanning ? "spin" : undefined}
+                fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M13 4a8 8 0 1 0 7 8M11 1l3 3-3 3" />
+              </svg>
+            </button>
+          </div>
           <div className="view-toggle" aria-label="Library layout">{(["grid", "list"] as const).map(mode => <button key={mode} className={`chip-btn${layout === mode ? " active" : ""}`} aria-pressed={layout === mode} onClick={() => void saveViewSettings({ libraryLayout: mode }).catch(error => showToast(String(error), true))}>{mode === "grid" ? "Grid" : "List"}</button>)}</div>
         </div>}
         <main className="main">
           <div
             className="library-home"
+            aria-busy={loading || scanning}
             data-library-hidden={selectedGame || mainView !== "library" ? "true" : undefined}
             hidden={!!selectedGame || mainView !== "library"}
           >
-              {(loading || scanning) && (
-                <div
-                  className="scan-bar"
-                  role="status"
-                  aria-label={scanning ? "Scanning libraries" : "Loading library"}
-                >
-                  <span />
-                </div>
-              )}
-
               {!loading && games.length === 0 ? (
                 <div className="empty empty-filter">
                   <div className="empty-art" aria-hidden>
@@ -1557,12 +1552,13 @@ function App() {
                   <h2>{emptyCopy.title}</h2>
                   <p>{emptyCopy.body}</p>
                   <button type="button" className="btn btn-primary" onClick={() => void handleRescan()}>
-                    Rescan library
+                    Refresh library
                   </button>
                 </div>
               ) : (
                 <GameGrid
                   pinnedOnly={libraryFilter === "favorites"}
+                  showRecent={libraryFilter === "all" && !query.trim()}
                   layout={layout}
                   onTogglePin={handleTogglePin}
                   games={filtered}
@@ -1580,16 +1576,16 @@ function App() {
                   focusKey={showFocus ? focusKey : null}
                   selectMode={selectMode}
                   selectedIds={selectedIds}
-                  onToggleSelect={(g) => {
+                  onToggleSelect={(g, key) => {
                     setSelectedIds((prev) => {
                       const next = new Set(prev);
                       if (next.has(g.id)) next.delete(g.id);
                       else next.add(g.id);
                       return next;
                     });
-                    setFocusKey(`game:${g.id}`);
+                    setFocusKey(key);
                   }}
-                  onFocusablesChange={setFocusables}
+                  onFocusRowsChange={setFocusRows}
                   onOpen={openGame}
                   onLaunch={handleLaunch}
                   onOpenSaveFolder={handleOpenSaveFolder}
@@ -1602,7 +1598,7 @@ function App() {
                   onAddToGroup={handleAddToGroup}
                   onRequestAddToGroup={(g) => setAddGameToGroupTarget(g)}
                   onCreateGroup={handleCreateGroup}
-                  onRemoveFromGroup={handleRemoveFromGroup}
+                  onRemoveFromGroup={(_, game) => void moveGames([game.id], null)}
                   onReorder={(next) => persistLibraryOrder(next, true)}
                   onAddGamesToGroup={(g) => setAddToGroupTarget(g)}
                 />
@@ -1821,9 +1817,7 @@ function App() {
           showToast("Settings saved");
           invoke("fetch_covers", { ids: null }).catch(() => undefined);
         }}
-        onPreviewAppearance={(prefs: AppearancePrefs) => {
-          applyAppearance(prefs);
-        }}
+        onPreviewAppearance={previewAppearance}
         onResetArt={async (custom: boolean) => {
           await invoke("reset_art", { custom });
           setCoverMap({});
@@ -1844,8 +1838,6 @@ function App() {
 
       {randomOpen && randomPool.length > 0 && <RandomPickModal games={randomPool} coverMap={coverMap} onClose={() => setRandomOpen(false)} onPlay={game => { setRandomOpen(false); void handleLaunch(game); }} />}
 
-      <UpdateChecker />
-
       {toast && (
         <div className={`toast${toast.error ? " error" : ""}`} role="status">
           <span>{toast.text}</span>
@@ -1864,6 +1856,11 @@ function App() {
         </div>
       )}
     </div>
+    </div>
+    {/* Keep native window actions and update prompts accessible above the inert startup UI. */}
+    <div data-window-controls>
+      <WindowClose onError={showToast} />
+      <UpdateChecker />
     </div>
     </>
   );

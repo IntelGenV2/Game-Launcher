@@ -1,34 +1,39 @@
 @import url("https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Syne:wght@600;700;800&display=swap");
 
-:root,
-[data-theme="emerald"] {
-  --control-inset: rgba(0, 0, 0, 0.28);
-  --bg-deep: #0a0e14;
-  --bg-glass: rgba(18, 24, 34, 0.55);
-  --bg-glass-strong: rgba(22, 30, 42, 0.72);
+:root {
+  --control-inset: rgba(0, 0, 0, 0.32);
+  --window-rgb: 29 29 28;
+  --bg-deep: rgb(var(--window-rgb));
+  --bg-glass: rgba(48, 48, 46, 0.60);
+  --bg-glass-strong: rgba(37, 37, 36, 0.96);
   --bg-tile: rgba(255, 255, 255, 0.04);
   --bg-tile-hover: rgba(255, 255, 255, 0.08);
-  --border-glass: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.18);
-  --text: #eef3f8;
-  --text-muted: #8b9aab;
-  --text-dim: #5f6f82;
-  --accent: #3ecf8e;
-  --accent-soft: rgba(62, 207, 142, 0.18);
-  --accent-hot: #5ee4a8;
+  --border-glass: rgba(255, 253, 246, 0.13);
+  --border-strong: rgba(255, 253, 246, 0.24);
+  --text: #f5efdf;
+  --text-muted: #d4ccbe;
+  --text-dim: #bdb6ac;
   --danger: #ff6b7a;
   --favor: #ffc857;
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-  --radius: 16px;
-  --radius-sm: 10px;
-  --font: "Outfit", system-ui, sans-serif;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --window-button-width: clamp(32px, 3.15vw, 52px);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Syne", "Outfit", sans-serif;
   --card-min: 150px;
-  --grid-gap: 1.1rem;
-  --cover-radius: 14px;
+  --grid-row-gap: 1.1rem;
+  --cover-radius: 8px;
   --cover-ratio: 2 / 3;
 }
 
+[data-theme="emerald"] {
+  --accent: #3ecf8e;
+  --accent-soft: rgba(62, 207, 142, 0.18);
+  --accent-hot: #5ee4a8;
+}
+
+:root:not([data-theme]),
 [data-theme="amber"] {
   --accent: #f0a202;
   --accent-soft: rgba(240, 162, 2, 0.18);
@@ -69,11 +74,17 @@ body,
 }
 
 body {
+  /* This single mask also clips the intro, dialogs and window controls. */
+  clip-path: inset(0 round 14px);
   font-family: var(--font);
   color: var(--text);
   background: transparent;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+}
+
+body:has(.titlebar[data-maximized="true"], .bp-open) {
+  clip-path: none;
 }
 
 button,
@@ -92,9 +103,9 @@ input[type="checkbox"] {
   flex-shrink: 0;
   border: 1.5px solid var(--border-strong);
   border-radius: 4px;
-  background: rgba(8, 12, 18, 0.85);
+  background: var(--control-inset);
   cursor: pointer;
-  color: #0a0e14;
+  color: var(--bg-deep);
 }
 
 input[type="checkbox"]:hover {
@@ -104,7 +115,7 @@ input[type="checkbox"]:hover {
 input[type="checkbox"]:checked {
   background-color: var(--accent);
   border-color: var(--accent);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%230a0e14' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5 6.5 11.5 12.5 4.5'/></svg>");
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23131312' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5 6.5 11.5 12.5 4.5'/></svg>");
   background-size: 0.72rem;
   background-position: center;
   background-repeat: no-repeat;
