@@ -10,6 +10,7 @@ import {
   CORNER_OPTIONS,
   CoverCorners,
   CoverShape,
+  DEFAULT_THEME,
   DENSITY_OPTIONS,
   GridDensity,
   SHAPE_OPTIONS,
@@ -111,7 +112,7 @@ export function SettingsModal({
   const [apiKey, setApiKey] = useState(settings.steamGridDbApiKey ?? "");
   const [twitchClientId, setTwitchClientId] = useState(settings.twitchClientId ?? "");
   const [twitchClientSecret, setTwitchClientSecret] = useState(settings.twitchClientSecret ?? "");
-  const [theme, setTheme] = useState<ThemeId>("amber");
+  const [theme, setTheme] = useState<ThemeId>(DEFAULT_THEME);
   const [uiScale, setUiScale] = useState(100);
   const [cardScale, setCardScale] = useState(1);
   const [volume, setVolume] = useState(getUiVolume);
@@ -306,9 +307,10 @@ export function SettingsModal({
                         type="button"
                         className={`theme-swatch${theme === t.id ? " active" : ""}`}
                         data-theme-preview={t.id}
+                        aria-pressed={theme === t.id}
                         onClick={() => preview({ theme: t.id })}
                       >
-                        <span className="theme-dot" />
+                        <span className="theme-dot" data-theme={t.id} />
                         {t.label}
                       </button>
                     ))}

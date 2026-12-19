@@ -18,7 +18,7 @@ interface Props {
   groups?: GameGroup[];
   inGroup?: GameGroup | null;
   recent?: boolean;
-  expandIndex?: number;
+  closing?: boolean;
   dropActive?: boolean;
   dragActive?: boolean;
   onPointerDragStart?: (e: React.PointerEvent, game: Game) => void;
@@ -45,7 +45,7 @@ export function GameTile({
   groups = [],
   inGroup = null,
   recent = false,
-  expandIndex,
+  closing = false,
   dropActive = false,
   dragActive = false,
   onPointerDragStart,
@@ -97,21 +97,19 @@ export function GameTile({
     }
   }, [dragActive]);
 
-  const style: React.CSSProperties = {
-    animationDelay:
-      expandIndex != null
-        ? `${0.04 + expandIndex * 0.045}s`
-        : `${Math.min(index, 24) * 0.02}s`,
-  };
+  const style: React.CSSProperties = inGroup
+    ? { transitionDelay: `${Math.min(index, 5) * 16}ms` }
+    : { animationDelay: `${Math.min(index, 24) * 0.02}s` };
 
   return (
     <div
       className={`tile${layout === "list" ? " tile-list" : ""}${inGroup ? " tile-in-group" : ""}${dropActive ? " drop-target" : ""}${
         dragActive ? " tile-dragging" : ""
-      }${expandIndex != null ? " tile-expand-out" : ""}${focusActive ? " tile-focused" : ""}${
+      }${focusActive ? " tile-focused" : ""}${
         selected ? " tile-selected" : ""
       }${selectMode ? " tile-select-mode" : ""}${menuOpen ? " menu-open" : ""}`}
       style={style}
+      inert={closing}
       role="button"
       tabIndex={0}
       data-focus-key={tileKey}

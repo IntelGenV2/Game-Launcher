@@ -13,11 +13,10 @@
   --key-edge: inset 0 1px #f3ecda9c, inset 1px 0 #ffeed747, inset -1px 0 #c9bca842,
     inset 0 -1px #9c9284, inset 0 0 0 2px #0d0b0a80, 0 2px 0 #090807, 0 4px 5px #0009;
   --key-active: var(--grain), linear-gradient(
-    color-mix(in srgb, var(--accent) 70%, black),
-    color-mix(in srgb, var(--accent) 36%, black) 46%,
-    color-mix(in srgb, var(--accent) 55%, black) 74%, var(--accent) 100%);
+    color-mix(in srgb, var(--accent) 72%, var(--enamel)),
+    var(--enamel) 22%, var(--enamel-shadow) 66%, var(--enamel) 95%);
   --key-down: inset 0 1px 2px #0009, inset 0 0 0 1px var(--accent),
-    inset 0 -2px 1px color-mix(in srgb, var(--accent-hot) 55%, transparent), 0 1px #000;
+    inset 0 -2px 1px color-mix(in srgb, var(--accent-hot) 30%, transparent), 0 1px #000;
   --recess: inset 1px 2px 5px #000e, inset 0 0 1px 1px #030302, 0 1px #f9ecd9a6, 1px 0 #e2d9c033;
   --engraved: 0 1px 1px #000, 0 2px 3px #000a;
   --cover-edge: inset 0 1px #fff6e9ae, inset 1px 0 #ffe5be73, inset 0 -1px #e1c2988c,
@@ -93,10 +92,6 @@ body:not(:has(.bp-open)) {
   pointer-events: none;
 }
 .titlebar-wordmark { display: grid; gap: clamp(3px, .28vw, 6px); }
-.titlebar-brand .brand-name, .bp-hud .bp-hud-name {
-  font-size: clamp(12px, 1.39vw, 23px);
-  filter: drop-shadow(0 2px 1px #080605);
-}
 .brand-subtitle {
   font-weight: 550;
   color: var(--text);
@@ -104,9 +99,8 @@ body:not(:has(.bp-open)) {
   font-size: clamp(11px, 1.04vw, 17px);
   line-height: 1.1;
 }
-.titlebar .brand-name { font-size: .95rem; }
 .titlebar .brand-subtitle { font-size: .66rem; }
-.titlebar .titlebar-wordmark { gap: 2px; }
+.titlebar .titlebar-wordmark { gap: 2px; min-width: 0; flex: 1; padding-right: 10px; }
 .titlebar-content { min-width: 0; }
 .titlebar .topbar {
   min-height: 0;
@@ -448,6 +442,7 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
 .group-tile .group-stack { overflow: visible; background: none; }
 .group-tile .stack-card, .group-tile .stack-card img, .group-tile .cover-fallback { border-radius: inherit; }
 .group-tile .stack-card {
+  transition: transform .25s ease, opacity .2s ease;
   background: #171614;
   border-color: color-mix(in srgb, var(--accent) 46%, #786c58);
   box-shadow: 0 3px 6px #000b;
@@ -459,8 +454,8 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
   box-shadow: var(--cover-edge);
   border-radius: inherit;
 }
-.group-tile:not(.tile-list):hover .stack-card-1 { transform: translate(13px, -9px) rotate(5deg); }
-.group-tile:not(.tile-list):hover .stack-card-2 { transform: translate(-12px, -7px) rotate(-6deg); }
+.group-tile:not(.tile-list, .group-open):hover .stack-card-1 { transform: translate(13px, -9px) rotate(5deg); }
+.group-tile:not(.tile-list, .group-open):hover .stack-card-2 { transform: translate(-12px, -7px) rotate(-6deg); }
 .groups-grid { padding: 5px 0 0; }
 .group-toggle {
   position: absolute;
@@ -537,7 +532,7 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
   background: #17130ef5;
   box-shadow: 0 2px 3px #05040373;
 }
-.game-grid .star-btn.active { color: var(--accent-hot); border-color: #edc5815e; }
+.game-grid .star-btn.active { color: var(--accent-hot); border-color: color-mix(in srgb, var(--accent-hot) 38%, transparent); }
 .game-grid .star-btn svg { width: 56%; height: 56%; fill: currentColor; }
 @media (hover: hover) {
   .tile:not(:hover, :focus-within, .tile-focused, .menu-open) :is(.menu-btn, .star-btn:not(.active)) { opacity: 0; }
@@ -569,7 +564,6 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
   }
   .titlebar-brand { gap: 6px; }
   .titlebar-brand img { width: 32px; }
-  .titlebar-brand .brand-name { font-size: 12px; }
   .titlebar .library-filter-slider button { min-width: 50px; padding-inline: 5px; }
   .titlebar .chip-btn, .titlebar .custom-select-trigger { padding-inline: 6px; }
   .titlebar .search-wrap input { padding-left: 27px; }
@@ -624,7 +618,7 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
 }
 .bp-hud-brand { gap: .95vw; }
 .bp-hud-mark { height: clamp(40px, 4.34vw, 74px); filter: drop-shadow(0 3px 2px #000c); }
-.bp-hud-name { letter-spacing: -.02em; text-transform: none; }
+.bp-hud .studio-wordmark { width: clamp(132px, 13.6vw, 234px); }
 .bp-hud-clock {
   margin-left: auto;
   color: var(--text);
@@ -772,7 +766,6 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
 .bp-bar .bp-bar-keys { color: var(--text-muted); font-size: .85em; }
 .bp-boot { inset: var(--edge); border-radius: var(--panel-radius); box-shadow: var(--recess); background: var(--panel); }
 .bp-boot .bp-boot-mark { height: clamp(92px, 10vw, 210px); }
-.bp-boot .bp-boot-title { color: var(--text); font-size: clamp(28px, 2.9vw, 64px); text-shadow: var(--engraved); }
 .bp-boot .bp-boot-sub { font-size: clamp(14px, 1.18vw, 26px); }
 @media (max-aspect-ratio: 6/5) {
   .bp-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }

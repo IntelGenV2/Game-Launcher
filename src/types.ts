@@ -17,8 +17,6 @@ export type Store =
   | "humble"
   | "manual";
 
-export type ThemeId = "emerald" | "amber" | "cyan" | "slate" | "crimson";
-
 export type GridDensity = "cozy" | "normal" | "compact";
 export type CoverCorners = "soft" | "round" | "sharp";
 export type CoverShape = "portrait" | "square";
@@ -250,13 +248,19 @@ export type SortMode =
   | "favorites"
   | "missing";
 
-export const THEME_OPTIONS: { id: ThemeId; label: string }[] = [
+export const THEME_OPTIONS = [
+  { id: "slate", label: "Grey" },
   { id: "emerald", label: "Emerald" },
-  { id: "amber", label: "Amber" },
-  { id: "cyan", label: "Cyan" },
-  { id: "slate", label: "Slate" },
-  { id: "crimson", label: "Crimson" },
-];
+  { id: "cyan", label: "Teal" },
+  { id: "navy", label: "Navy" },
+  { id: "amber", label: "Brass" },
+  { id: "copper", label: "Copper" },
+  { id: "crimson", label: "Burgundy" },
+  { id: "plum", label: "Plum" },
+] as const;
+
+export type ThemeId = (typeof THEME_OPTIONS)[number]["id"];
+export const DEFAULT_THEME: ThemeId = "slate";
 
 export const DENSITY_OPTIONS: { id: GridDensity; label: string }[] = [
   { id: "cozy", label: "Cozy" },
@@ -414,13 +418,7 @@ export function reconcileLibraryOrder(
 }
 
 export function isThemeId(v: string | null | undefined): v is ThemeId {
-  return (
-    v === "emerald" ||
-    v === "amber" ||
-    v === "cyan" ||
-    v === "slate" ||
-    v === "crimson"
-  );
+  return THEME_OPTIONS.some(option => option.id === v);
 }
 
 /** Density sets the cover width at 1.00×. Card scale adjusts it independently. */
@@ -475,7 +473,7 @@ export function applyAppearance(prefsObj: AppearancePrefs) {
 
 export function appearanceFromSettings(s: AppSettings): AppearancePrefs {
   return {
-    theme: isThemeId(s.theme) ? s.theme : "amber",
+    theme: isThemeId(s.theme) ? s.theme : DEFAULT_THEME,
     uiScale: s.uiScale != null && s.uiScale >= 85 && s.uiScale <= 125 ? s.uiScale : 100,
     cardScale: typeof s.cardScale === "number" && s.cardScale > 0 ? s.cardScale : 1,
     showTitles: s.showTitles !== false,

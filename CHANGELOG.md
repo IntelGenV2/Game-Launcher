@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.2
+
+- Groups close smoothly in Grid, List and Big Picture. In Big Picture, the games fold back into their stack as the surrounding covers return. Reduced motion keeps this instant.
+- Press **Esc** or controller **B** in a Big Picture folder to return to its cover. Press again to focus the sidebar. On desktop, **Esc** returns keyboard focus to the group you closed.
+- Choose Grey, Emerald, Teal, Navy, Brass, Copper, Burgundy or Plum in **Settings → Appearance**. New libraries start with Grey. Existing libraries keep their saved colour.
+- The desktop and Big Picture headers pair the intro’s metallic **STUDIO** lettering with solid **256** digits in your theme colour.
+- The Windows installer refreshes shortcuts and existing taskbar pins with a simpler, squarer cartridge icon.
+
 ## 4.0.1
 
 - **Hide launcher while playing** now works with Minecraft Java and Bedrock. Studio 256 hides when the game starts and returns a few seconds after the last game closes. Modrinth, Prism, MultiMC and the official Minecraft Launcher can stay open.

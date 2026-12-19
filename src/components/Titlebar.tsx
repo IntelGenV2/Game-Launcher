@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { StudioWordmark } from "./StudioWordmark";
 
 type WindowProps = { onError: (message: string, error?: boolean) => void };
 
@@ -35,7 +36,10 @@ export function Titlebar({ children, onError }: WindowProps & { children?: React
   }}>
     <div className="brand titlebar-brand">
       <img src="/studio-256-cartridge.png" className="brand-mark" alt="" draggable={false} />
-      <div className="titlebar-wordmark"><h1 className="brand-name">Studio 256</h1><span className="brand-subtitle">Game Launcher</span></div>
+      <div className="titlebar-wordmark">
+        <h1 className="brand-name"><StudioWordmark /></h1>
+        <span className="brand-subtitle">Game Launcher</span>
+      </div>
     </div>
     <div className="titlebar-content">{children}</div>
     <div className="titlebar-controls">

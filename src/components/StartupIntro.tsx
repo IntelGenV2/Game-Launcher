@@ -1,6 +1,6 @@
 import { useEffect, type CSSProperties } from "react";
 import type { ThemeId } from "../types";
-import { dotOrder, studioLetters } from "./introArt";
+import { StudioLettering } from "./StudioWordmark";
 import { SocketRear, SocketFront } from "./IntroSocket";
 import "../styles/StartupIntro.css";
 
@@ -60,23 +60,6 @@ function Cartridge() {
   </g>;
 }
 
-function Marquee() {
-  return <g transform="translate(266 49) scale(.426)" className="intro-mark">
-    {studioLetters.map(({ x, path }, i) =>
-      <g transform={`translate(${x} 12)`} key={x}>
-        <g className="mark-letter" style={{ animationDelay: `${1.88 + .052 * i}s` }}>
-          <path d={path} fillRule="evenodd" fill="#625c54" transform="translate(0 7)" />
-          <path d={path} fillRule="evenodd" fill="url(#letter-metal)" />
-        </g>
-      </g>
-    )}
-    <g transform="translate(704 -5)" fill="var(--accent-hot)" className="mark-dots">
-      {dotOrder.map(([x, y], i) => <circle key={i} cx={4 + x * 6.65} cy={4 + y * 5.25} r="4.25"
-        style={{ animationDelay: `${2.15 + Math.floor(i / 4) * .013}s` }} />)}
-    </g>
-  </g>;
-}
-
 export function StartupIntro({ theme, onFinish }: { theme: ThemeId | "pending"; onFinish: () => void }) {
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -95,14 +78,15 @@ export function StartupIntro({ theme, onFinish }: { theme: ThemeId | "pending"; 
     onAnimationEnd={event => { if (event.animationName === "intro-exit") onFinish(); }}>
     {theme !== "pending" && <svg className="startup-stage" viewBox="0 0 1024 640" aria-hidden="true">
       <defs>
-        <linearGradient id="letter-metal" x2="0" y2="1"><stop stopColor="#fff"/><stop offset=".52" stopColor="#e7e1d7"/><stop offset="1" stopColor="#b2aaa1"/></linearGradient>
         <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="62" x2="450">{spectrum.map((color, i) => <stop key={color} offset={i / 9} stopColor={color} />)}</linearGradient>
       </defs>
       <Leads />
       <SocketRear />
       <Cartridge />
       <SocketFront />
-      <Marquee />
+      <g transform="translate(266 49) scale(.426)" className="intro-mark">
+        <StudioLettering animated />
+      </g>
     </svg>}
   </button>;
 }

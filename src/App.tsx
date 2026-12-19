@@ -35,6 +35,7 @@ import {
   buildDefaultLibraryOrder,
   CoverChoiceGroup,
   coverSrc,
+  DEFAULT_THEME,
   DuplicateGroup,
   Game,
   GameGroup,
@@ -135,7 +136,7 @@ function App() {
   const [settings, setSettings] = useState<AppSettings>({
     steamGridDbApiKey: null,
     sortBy: "name",
-    theme: "amber",
+    theme: DEFAULT_THEME,
     uiScale: 100,
     cardScale: 1,
     libraryOrder: null,
@@ -1159,6 +1160,7 @@ function App() {
           return;
         }
         if (expandedGroupId) {
+          if (focusKeyRef.current?.startsWith("member:")) setFocusKey(`group:${expandedGroupId}`);
           setExpandedGroupId(null);
           return;
         }

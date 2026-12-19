@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { afterCardTransitions } from "../hooks/useGroupLayout";
 import { isTypingTarget, useGamepad, type PadAction } from "../hooks/useGamepad";
 import { useLibraryOverview } from "../hooks/useLibraryOverview";
 import {
@@ -36,6 +37,7 @@ import {
 } from "../types";
 import { BarChart } from "./Charts";
 import { CoverImg } from "./CoverImg";
+import { StudioWordmark } from "./StudioWordmark";
 import { SystemDetails, SYSTEM_SECTIONS, type SystemSection, type SystemInfo } from "./SystemPage";
 
 type Screen = "library" | "explorer" | "stats" | "system";
@@ -149,17 +151,17 @@ function wrapOffset(index: number, cursor: number, count: number): number {
   return off;
 }
 
-function wheelStyle(off: number): CSSProperties {
+function wheelStyle(off: number, member: boolean): CSSProperties {
   const rad = (off * WHEEL_STEP * Math.PI) / 180;
   const x = Math.sin(rad) * 36;
   const z = (Math.cos(rad) - 1) * 320;
   const scale = off === 0 ? 1.08 : Math.max(0.52, 0.94 - Math.abs(off) * 0.08);
   return {
-    transform: `translateX(${x}vw) translateY(0px) translateZ(${z}px) rotateY(${-off * WHEEL_STEP}deg) rotate(0deg) scale(${scale})`,
-    opacity: off === 0 ? 1 : Math.max(0.22, 1 - Math.abs(off) * 0.13),
-    zIndex: 50 - Math.abs(off),
-    filter: off === 0 ? "none" : `brightness(${Math.max(0.42, 1 - Math.abs(off) * 0.14)})`,
-  };
+    "--wheel-transform": `translateX(${x}vw) translateY(0px) translateZ(${z}px) rotateY(${-off * WHEEL_STEP}deg) rotate(0deg) scale(${scale})`,
+    "--wheel-opacity": off === 0 ? 1 : Math.max(0.22, 1 - Math.abs(off) * 0.13),
+    zIndex: (member ? 70 : 50) - Math.abs(off),
+    "--wheel-filter": off === 0 ? "none" : `brightness(${Math.max(0.42, 1 - Math.abs(off) * 0.14)})`,
+  } as CSSProperties;
 }
 
 function fanVars(index: number): Record<string, string> {
@@ -290,8 +292,8 @@ export function BigPicture({
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>("all");
   const [sortBy, setSortBy] = useState<SortMode>("recent");
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
-  const [groupMotion, setGroupMotion] = useState<"expand" | "collapse" | "restore" | null>(null);
-  const [restoreGroupId, setRestoreGroupId] = useState<string | null>(null);
+  const [groupMotion, setGroupMotion] = useState<"expand" | "collapse" | null>(null);
+  const flowRef = useRef<HTMLDivElement>(null);
   const [places, setPlaces] = useState<ExplorerPlace[]>([]);
   const [listing, setListing] = useState<ExplorerListing | null>(null);
   const [explorerPath, setExplorerPath] = useState<string | null>(null);
@@ -312,7 +314,6 @@ export function BigPicture({
   const gamesRef = useRef(games);
   const openGroupRef = useRef(openGroupId);
   const groupMotionRef = useRef(groupMotion);
-  const visibleGroupsRef = useRef<{ group: GameGroup; members: Game[] }[]>([]);
   const listFocusRef = useRef(listFocus);
   const browseFocusRef = useRef(browseFocus);
   const gameFocusRef = useRef(gameFocus);
@@ -390,12 +391,18 @@ export function BigPicture({
         .filter((item) => item.members.length > 0),
     [groups, filtered],
   );
-  visibleGroupsRef.current = visibleGroups;
 
   const openGroup = visibleGroups.find((g) => g.group.id === openGroupId) ?? null;
+  // A second press during the closing animation belongs to the library.
+  const inGameFolder = screen === "library" && !!openGroup && groupMotion !== "collapse";
+  const inFileFolder = screen === "explorer" && systemSection === "files" && !!listing?.path;
+  const backLabel = confirm || browseOpen ? "Close"
+    : zone === "tabs" || selected ? "Back"
+    : inGameFolder ? "Close folder"
+    : inFileFolder ? "Up a folder"
+    : "Sidebar";
 
-  const strip: StripItem[] = useMemo(() => {
-    if (openGroup) return openGroup.members.map((game) => ({ kind: "game", id: game.id, game }));
+  const libraryStrip = useMemo(() => {
     const items: StripItem[] = visibleGroups.map((item) => ({
       kind: "folder",
       id: item.group.id,
@@ -410,18 +417,21 @@ export function BigPicture({
       for (const game of filtered) items.push({ kind: "game", id: game.id, game });
     }
     return items;
-  }, [openGroup, visibleGroups, filtered]);
+  }, [visibleGroups, filtered]);
 
-  const rootStripIndex = useCallback(
-    (groupId: string) => {
-      const idx = visibleGroups.findIndex((g) => g.group.id === groupId);
-      return idx < 0 ? 0 : idx;
-    },
-    [visibleGroups],
+  const strip = useMemo<StripItem[]>(
+    () => openGroup ? openGroup.members.map(game => ({ kind: "game", id: game.id, game })) : libraryStrip,
+    [openGroup, libraryStrip],
   );
+  const folderIndex = openGroup ? visibleGroups.indexOf(openGroup) : 0;
+  // Keep the library under the open folder so both layers can move at once.
+  const wheels = [{ items: libraryStrip, index: openGroup ? folderIndex : cursor, members: false }];
+  if (openGroup) wheels.push({ items: strip, index: cursor, members: true });
 
   stripLenRef.current = strip.length;
-  const center = strip[Math.min(cursor, Math.max(0, strip.length - 1))] ?? null;
+  const center = groupMotion === "collapse"
+    ? libraryStrip[folderIndex]
+    : strip[Math.min(cursor, Math.max(0, strip.length - 1))] ?? null;
 
   useEffect(() => {
     setCursor((c) => Math.max(0, Math.min(c, Math.max(0, strip.length - 1))));
@@ -571,7 +581,7 @@ export function BigPicture({
   }, []);
 
   const playCentered = useCallback(() => {
-    if (groupMotionRef.current === "collapse" || groupMotionRef.current === "restore") return;
+    if (groupMotionRef.current === "collapse") return;
     const item = strip[cursorRef.current];
     if (!item) return;
     if (item.kind === "folder") {
@@ -592,7 +602,7 @@ export function BigPicture({
   }, [onLaunch, onToast, reduceMotion, strip]);
 
   const openCenteredInfo = useCallback(() => {
-    if (groupMotionRef.current === "collapse" || groupMotionRef.current === "restore") return;
+    if (groupMotionRef.current === "collapse") return;
     const item = strip[cursorRef.current];
     if (!item) return;
     if (item.kind === "folder") {
@@ -611,46 +621,23 @@ export function BigPicture({
   }, [reduceMotion, strip]);
 
   const closeOpenGroup = useCallback(() => {
-    const id = openGroupRef.current;
-    if (!id || groupMotionRef.current === "collapse" || groupMotionRef.current === "restore") return;
+    if (!openGroupRef.current || groupMotionRef.current === "collapse") return;
     playBack();
-    if (reduceMotion) {
-      setOpenGroupId(null);
-      setRestoreGroupId(null);
-      setGroupMotion(null);
-      setCursor(rootStripIndex(id));
-      return;
-    }
     setGroupMotion("collapse");
-  }, [reduceMotion, rootStripIndex]);
+  }, []);
 
-  useEffect(() => {
-    if (groupMotion !== "expand") return;
-    const t = window.setTimeout(() => setGroupMotion(null), 580);
-    return () => window.clearTimeout(t);
-  }, [groupMotion]);
-
-  useEffect(() => {
-    if (groupMotion !== "collapse") return;
-    const id = openGroupRef.current;
-    const t = window.setTimeout(() => {
-      const idx = visibleGroupsRef.current.findIndex((g) => g.group.id === id);
-      setRestoreGroupId(id);
-      setOpenGroupId(null);
-      setCursor(idx < 0 ? 0 : idx);
-      setGroupMotion("restore");
-    }, 520);
-    return () => window.clearTimeout(t);
-  }, [groupMotion]);
-
-  useEffect(() => {
-    if (groupMotion !== "restore") return;
-    const t = window.setTimeout(() => {
+  useLayoutEffect(() => {
+    if (!groupMotion) return;
+    const finish = () => {
+      if (groupMotion === "collapse") {
+        setOpenGroupId(null);
+        setCursor(folderIndex);
+      }
       setGroupMotion(null);
-      setRestoreGroupId(null);
-    }, 680);
-    return () => window.clearTimeout(t);
-  }, [groupMotion]);
+    };
+    if (reduceMotion || !flowRef.current || !openGroupId) return finish();
+    return afterCardTransitions(flowRef.current.querySelectorAll(".bp-flow-card"), finish);
+  }, [groupMotion, folderIndex, openGroupId, reduceMotion, screen, selectedId]);
 
   const activateList = useCallback(
     (key: string) => {
@@ -781,6 +768,7 @@ export function BigPicture({
       if (key === "gact:back") {
         playBack();
         setSelectedId(null);
+        setZone(screenRef.current === "library" ? "stage" : "list");
       }
     },
     [onLaunch, onOpenFolder, onOpenSaveFolder, onToast, onTogglePin],
@@ -971,9 +959,15 @@ export function BigPicture({
         if (zoneRef.current === "tabs") {
           playMove();
           enterRailContent();
-          return;
+        } else if (selectedIdRef.current) {
+          activateGame("gact:back");
+        } else if (inGameFolder) {
+          closeOpenGroup();
+        } else if (inFileFolder) {
+          activateList("file:up");
+        } else {
+          focusRail();
         }
-        focusRail();
         return;
       }
       if (zoneRef.current === "tabs") {
@@ -1028,7 +1022,7 @@ export function BigPicture({
       }
 
       if (screenRef.current === "library") {
-        if (groupMotionRef.current === "collapse" || groupMotionRef.current === "restore") return;
+        if (groupMotionRef.current === "collapse") return;
         const n = stripLenRef.current;
         if (action === "left") {
           if (n > 0) {
@@ -1105,6 +1099,8 @@ export function BigPicture({
       reduceMotion,
       focusRail,
       goScreen,
+      inFileFolder,
+      inGameFolder,
       onExit,
       onToast,
       onTogglePin,
@@ -1118,16 +1114,14 @@ export function BigPicture({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest("[data-window-controls], .bp-desktop")) return;
-      if (isTypingTarget(e.target)) {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          (e.target as HTMLElement).blur();
-          if (browseOpenRef.current) setBrowseOpen(false);
-        }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) handlePad("back");
         return;
       }
+      if (e.target instanceof Element && e.target.closest("[data-window-controls], .bp-desktop")) return;
+      if (isTypingTarget(e.target)) return;
       if (
         screenRef.current === "explorer" &&
         !browseOpenRef.current &&
@@ -1135,7 +1129,6 @@ export function BigPicture({
         !bootingRef.current
       ) {
         const padKeys: Record<string, PadAction | undefined> = {
-          Escape: "back",
           Enter: "confirm",
           ArrowLeft: "left",
           ArrowRight: "right",
@@ -1150,7 +1143,6 @@ export function BigPicture({
         return;
       }
       const map: Record<string, PadAction | undefined> = {
-        Escape: "back",
         Enter: "confirm",
         ArrowLeft: "left",
         ArrowRight: "right",
@@ -1204,7 +1196,7 @@ export function BigPicture({
       {booting && (
         <div className="bp-boot" onClick={skipBoot}>
           <img src="/studio-256-cartridge.png" alt="" className="bp-boot-mark" />
-          <h1 className="bp-boot-title">Studio 256</h1>
+          <h1 className="bp-boot-title"><StudioWordmark /></h1>
           <p className="bp-boot-sub">Big Picture</p>
           <p className="bp-boot-skip">
             <Glyph face="A" /> Skip
@@ -1216,7 +1208,7 @@ export function BigPicture({
         <div className="bp-hud-brand">
           <img src="/studio-256-cartridge.png" alt="" className="bp-hud-mark" />
           <span className="titlebar-wordmark">
-            <span className="bp-hud-name">Studio 256</span>
+            <StudioWordmark />
             <span className="brand-subtitle">Big Picture</span>
           </span>
         </div>
@@ -1246,7 +1238,9 @@ export function BigPicture({
             </button>
           ))}
         </nav>
-        <div className="bp-main">
+        <div className="bp-main" onClickCapture={() => {
+          if (zone === "tabs") setZone(screen === "library" ? "stage" : "list");
+        }}>
       {!selected && screen === "library" && (
         <div className="bp-stage">
               {strip.length === 0 ? (
@@ -1255,52 +1249,27 @@ export function BigPicture({
                 </p>
               ) : (
                 <>
-                  <p className="bp-row-label section-label">{openGroup ? openGroup.group.name : "Games"}</p>
-                  <div className="bp-flow" aria-label="Game wheel">
-                    {strip.map((item, i) => {
-                      const off = wrapOffset(i, cursor, strip.length);
+                  <p className="bp-row-label section-label">{inGameFolder ? openGroup.group.name : "Games"}</p>
+                  <div ref={flowRef} className="bp-flow" aria-label="Game wheel" data-motion={groupMotion}>
+                    {wheels.map(({ items, index, members }) => items.map((item, i) => {
+                      const off = wrapOffset(i, index, items.length);
                       if (Math.abs(off) > FLOW_WINDOW) return null;
                       const folder = item.kind === "folder";
-                      const accent = folder || openGroup ? "var(--accent)" : null;
-                      const memberIndex =
-                        openGroup && !folder
-                          ? Math.max(0, openGroup.members.findIndex((g) => g.id === item.game.id))
-                          : i;
-                      const closedFolder =
-                        groupMotion === "restore" && folder && item.group.id === restoreGroupId;
-                      const motionClass =
-                        openGroup && !folder && groupMotion === "expand"
-                          ? " bp-slide-out"
-                          : openGroup && !folder && groupMotion === "collapse"
-                            ? " bp-slide-in"
-                            : groupMotion === "restore" && !closedFolder
-                              ? " bp-slide-out"
-                              : "";
+                      const folded = members ? groupMotion === "collapse" : inGameFolder;
                       const style = {
-                        ...wheelStyle(off),
-                        ...(accent ? { ["--group-accent" as string]: accent } : {}),
-                        ...(motionClass
-                          ? {
-                              ...(openGroup
-                                ? fanVars(memberIndex)
-                                : {
-                                    "--bp-fan-x": "0px",
-                                    "--bp-fan-y": "0px",
-                                    "--bp-fan-rot": "0deg",
-                                  }),
-                              ["--bp-fly-delay" as string]: openGroup
-                                ? `${(memberIndex % 3) * 0.05}s`
-                                : `${Math.abs(off) * 0.05}s`,
-                            }
-                          : {}),
+                        ...wheelStyle(off, members),
+                        ...(members ? fanVars(i) : {}),
+                        ...(groupMotion && members ? { transitionDelay: `${(i % 3) * 25}ms` } : {}),
                       };
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          className={`bp-flow-card${off === 0 ? " is-center" : ""}${folder ? " is-folder" : ""}${accent ? " is-grouped" : ""}${motionClass}`}
+                          className={`bp-flow-card${off === 0 ? " is-center" : ""}${folder ? " is-folder" : ""}${folder || members ? " is-grouped" : ""}${members ? " bp-member" : ""}`}
                           style={style}
+                          inert={folded}
                           onClick={() => {
+                            if (groupMotionRef.current === "collapse") return;
                             if (i === cursor) playCentered();
                             else {
                               playMove();
@@ -1340,7 +1309,7 @@ export function BigPicture({
                           </div>
                         </button>
                       );
-                    })}
+                    }))}
                   </div>
               {center && (
                 <div className="bp-now">
@@ -1527,7 +1496,7 @@ export function BigPicture({
 
       <footer className="bp-bar">
         <div className="bp-bar-prompts">
-          {browseOpen ? (
+          {confirm || browseOpen ? (
             <>
               <Glyph face="A" label="Select" />
               <Glyph face="B" label="Close" />
@@ -1543,7 +1512,7 @@ export function BigPicture({
             <>
               <Glyph face="A" label={center?.kind === "folder" ? "Open" : "Play"} />
               <Glyph face="Y" label="Browse" />
-              <Glyph face="B" label="Menu" />
+              <Glyph face="B" label={backLabel} />
               <Glyph face="LB" />
               <Glyph face="RB" label="Sections" />
             </>
@@ -1551,21 +1520,23 @@ export function BigPicture({
             <>
               <Glyph face="A" label="Select" />
               <Glyph face="X" label="Pin / unpin" />
-              <Glyph face="B" label="Menu" />
+              <Glyph face="B" label={backLabel} />
               <Glyph face="LB" />
               <Glyph face="RB" label="Sections" />
             </>
           ) : (
             <>
               <Glyph face="A" label="Select" />
-              <Glyph face="B" label="Menu" />
+              <Glyph face="B" label={backLabel} />
               <Glyph face="LB" />
               <Glyph face="RB" label="Sections" />
             </>
           )}
         </div>
         <span className={`bp-bar-keys${padOn ? " is-dim" : ""}`}>
-          {padOn ? "Keyboard fallback: arrows · Enter · Esc · Q/E" : "No controller · arrows · Enter · Esc · Q/E · Y browse"}
+          Arrows · Enter · Esc {backLabel.toLowerCase()}
+          {screen !== "explorer" && !confirm && " · Q/E"}
+          {screen === "library" && !selected && !browseOpen && !confirm && zone !== "tabs" && " · Y browse"}
         </span>
       </footer>
     </div>

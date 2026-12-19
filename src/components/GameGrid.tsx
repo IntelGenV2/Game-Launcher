@@ -18,6 +18,7 @@ import {
 } from "../types";
 import { GameTile } from "./GameTile";
 import { GroupTile } from "./GroupTile";
+import { useGroupLayout } from "../hooks/useGroupLayout";
 
 interface Props {
   pinnedOnly?: boolean;
@@ -101,6 +102,7 @@ export function GameGrid({
   active = true,
 }: Props) {
   const gamesGridRef = useRef<HTMLDivElement>(null);
+  const { sectionsRef, shownId } = useGroupLayout(expandedGroupId, active);
   const [cols, setCols] = useState(1);
   const [wideList, setWideList] = useState(false);
   const [drag, setDrag] = useState<LibraryDrag | null>(null);
@@ -475,7 +477,7 @@ export function GameGrid({
   const shortcutLayout = layout === "list" ? "library-list" : "game-grid";
 
   return (
-    <div className="library-sections">
+    <div className="library-sections" ref={sectionsRef}>
       {groupItems.length > 0 && (
         <section className="library-section groups-section">
           <h3 className="section-label">Groups</h3>
@@ -500,17 +502,17 @@ export function GameGrid({
                   onDelete={onDeleteGroup}
                   onAddGames={() => onAddGamesToGroup(item.group)}
                 />
-                {item.expanded && item.members.map((game, i) => (
+                {shownId === item.group.id && item.members.map((game, i) => (
                   <GameTile
                     layout={layout}
                     onTogglePin={onTogglePin}
                     key={`${item.group.id}:${game.id}`}
                     game={game}
-                    index={i}
+                    index={item.expanded ? i : item.members.length - 1 - i}
                     coverDataUrl={coverMap[game.id]}
                     groups={groups}
                     inGroup={item.group}
-                    expandIndex={i}
+                    closing={!item.expanded}
                     focusActive={focusKey === `member:${game.id}`}
                     selectMode={selectMode}
                     selected={selectedIds?.has(game.id) ?? false}

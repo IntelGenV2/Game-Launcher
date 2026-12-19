@@ -30,7 +30,7 @@ Visit the [latest Windows release](https://github.com/IntelGenV2/Game-Launcher/r
 - Library backup/restore, plus seven rotating daily local backups while the launcher is open
 - Custom draggable title bar with minimize, maximize/restore, and close controls
 - Cover art from Steam / Epic / Xbox catalog / Wikipedia / optional SteamGridDB key
-- Themes and grid customization in Settings
+- Choose Grey, Emerald, Teal, Navy, Brass, Copper, Burgundy or Plum in **Settings → Appearance**. New libraries start with Grey. Existing libraries keep their saved colour choice.
 - Auto-update from GitHub Releases
 
 Minecraft Java and Bedrock count toward regular playtime while Studio 256 is running, including in the system tray. Overlapping sessions count once. Opening a launcher alone adds no time.
@@ -41,13 +41,13 @@ With **Settings → System → Hide launcher while playing** enabled, leave Stud
 
 Sidebar → **Big Picture**. The couch UI covers the library, then the window goes fullscreen. Built for a gamepad first; keyboard still works.
 
-**Sections** (left rail): Library, Stats, Power. Enable optional **System** in Settings → System for component sections covering the processor, RAM modules, graphics drivers, displays, storage and Windows, plus file browsing. **B** focuses the rail — it pops out and enlarges. Up/down highlight, **A** opens that section. **LB / RB** (or **Q / E**) also jump between sections.
+The sidebar contains Library, Stats and Power. Enable **System** in Settings → System for hardware details and file browsing. From the main library, press **Esc** or **B** to focus the sidebar. Move up or down and press **Enter** or **A** to open a section. **LB / RB** or **Q / E** also switch sections.
 
-**Library** is a wrapping 3D cover wheel. Left/right pick a game. Up opens a folder or game info. Down closes the folder. **A** plays or opens a folder. Groups show as a fanned stack of covers.
+**Library** is a wrapping 3D cover wheel. Left/right pick a game. Up opens a folder or game info. **Enter** or **A** plays a game or opens a folder. Press **Esc** or **B** inside a folder to return to its cover, then press again to focus the sidebar. Down also closes a game folder.
 
 **Game info** opens with **Back** selected, above the cover. Left/right move within a row. Up/down move between rows: Back → Overview/Sessions → Play / Pin / folders.
 
-**Files:** left/right moves the place chips or the file list, up/down switches between those rows, **A** / Enter opens. **B** / Esc opens the side menu. **LB / RB** still switch sections. Extra keyboard shortcuts stay off on that screen.
+In **Files**, left/right moves along a row and up/down switches rows. **Enter** or **A** opens an item. **Esc** or **B** goes up one folder and focuses the sidebar from **This PC**. **LB / RB** still switch sections.
 
 **System** shows hardware details in component sections. **Power** provides sleep, lock, restart and shut down with confirmation. Leave Big Picture from Power → Desktop.
 
@@ -55,9 +55,9 @@ Sidebar → **Big Picture**. The couch UI covers the library, then the window go
 | --- | --- | --- |
 | Move | D-pad / left stick | Arrows |
 | Select / play / open | A | Enter |
-| Side menu | B | Esc |
+| Back one level, then focus the sidebar | B | Esc |
 | Game info / open folder | Up | Up |
-| Close folder | Down | Down |
+| Close game folder | B or Down | Esc or Down |
 | Browse (filter / sort / keyboard) | Y | Y |
 | Cycle sections | LB / RB | Q / E |
 | System | Start | — |
