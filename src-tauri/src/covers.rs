@@ -1321,7 +1321,7 @@ fn client() -> Result<&'static reqwest::blocking::Client> {
     }
     let built = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(25))
-        .user_agent("CartSlot/0.2 (cover-fetch)")
+        .user_agent("CartSlotter/0.2 (cover-fetch)")
         .build()?;
     let _ = CLIENT.set(built);
     Ok(CLIENT.get().expect("cover http client"))

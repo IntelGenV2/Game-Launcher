@@ -2,11 +2,13 @@
 
 ## 4.0.3
 
-Studio 256 Game Launcher is now **CartSlot**, from IntelGen V3.
+Studio 256 Game Launcher is now **CartSlotter**, from IntelGen V3.
 
 - The new rainbow V3 icon appears on the desktop, in Big Picture, and on Windows shortcuts.
-- The shorter, silent intro shows the V3 logo and CartSlot name. You can skip it or turn it off in Settings.
+- The silent intro gives the V3 logo a shadow. The CartSlotter name follows your colour theme on startup, on the desktop and in Big Picture.
 - The Windows installer recognises previous installations and refreshes matching shortcuts and taskbar pins. Your library, playtime, and settings stay in the same place.
+
+If you installed the earlier CartSlot build of 4.0.3, run the new installer once. The in-app updater skips equal version numbers.
 
 ## 4.0.2
 

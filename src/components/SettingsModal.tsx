@@ -435,7 +435,7 @@ export function SettingsModal({
                     disabled={!!sysBusy}
                     onClick={async () => {
                       const dest = await save({
-                        defaultPath: "CartSlot-export.zip",
+                        defaultPath: "CartSlotter-export.zip",
                         filters: [{ name: "Zip", extensions: ["zip"] }],
                       });
                       if (!dest || typeof dest !== "string") return;
@@ -642,7 +642,7 @@ export function SettingsModal({
                     Hide launcher while playing
                   </label>
                   <span className="hint">
-                    CartSlot hides in the tray and returns when the last game exits.
+                    CartSlotter hides in the tray and returns when the last game exits.
                     For Minecraft, Modrinth or Prism can stay open.
                   </span>
                 </div>

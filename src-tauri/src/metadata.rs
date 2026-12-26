@@ -90,7 +90,7 @@ fn merge(into: &mut GameMetadata, from: GameMetadata) {
 fn client() -> Result<reqwest::blocking::Client> {
     Ok(reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
-        .user_agent("CartSlot/0.2 (metadata)")
+        .user_agent("CartSlotter/0.2 (metadata)")
         .build()?)
 }
 

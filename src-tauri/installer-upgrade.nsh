@@ -25,7 +25,10 @@ Var LauncherFinishDesktopLink
 !macro NSIS_HOOK_PREINSTALL
   ReadRegStr $R0 SHCTX "${UNINSTKEY}" "InstallLocation"
   ${If} $R0 == ""
-    !insertmacro FindPreviousLauncher "Studio 256" "Studio 256 Game Launcher"
+    !insertmacro FindPreviousLauncher "IntelGen V3" "CartSlot"
+    ${If} $PreviousLauncherName == ""
+      !insertmacro FindPreviousLauncher "Studio 256" "Studio 256 Game Launcher"
+    ${EndIf}
     ${If} $PreviousLauncherName == ""
       !insertmacro FindPreviousLauncher "IntelGen" "IntelGen Game Launcher"
     ${EndIf}

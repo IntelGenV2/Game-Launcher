@@ -41,10 +41,11 @@
   animation: reveal-name .42s ease-out .62s both;
 }
 
+/* Leave space around the wipe for the shadow below the V3 mark. */
 @keyframes reveal-emblem {
-  from { opacity: 0; clip-path: polygon(-40% 0, 0 0, -40% 100%, -40% 100%); }
+  from { opacity: 0; clip-path: polygon(-80% -25%, 0 -25%, -60% 140%, -80% 140%); }
   30% { opacity: 1; }
-  to { opacity: 1; clip-path: polygon(-40% 0, 140% 0, 100% 100%, -40% 100%); }
+  to { opacity: 1; clip-path: polygon(-80% -25%, 185% -25%, 125% 140%, -80% 140%); }
 }
 @keyframes reveal-name { from { transform: translateY(.12em); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes intro-exit { from { opacity: 1; } to { opacity: 0; } }

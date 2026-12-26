@@ -42,6 +42,14 @@
   text-shadow: var(--engraved);
 }
 
+.brand-accent { color: var(--accent-hot); }
+[data-theme="amber"] .brand-accent { color: #ffab3d; }
+
+.startup-stage .brand-mark,
+.bp-boot-title .brand-mark {
+  filter: drop-shadow(0 0.35vh 0.18vh #000c) drop-shadow(0 1.45vh 1.1vh #000b);
+}
+
 .search-wrap {
   flex: 0 1 200px;
   max-width: 200px;

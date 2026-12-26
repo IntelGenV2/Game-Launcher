@@ -91,7 +91,7 @@ fn extract(path:&Path, destination:&Path) -> Result<BackupPreview> {
         anyhow::ensure!(written==expected,"Damaged backup entry");
         if name.starts_with("covers/") { art_count+=1; }
     }
-    anyhow::ensure!(seen.contains("library.db"),"This zip does not contain a CartSlot library");
+    anyhow::ensure!(seen.contains("library.db"),"This zip does not contain a CartSlotter library");
     let manifest_path=destination.join("manifest.json");
     let created_at=if manifest_path.exists() {
         anyhow::ensure!(fs::metadata(&manifest_path)?.len()<16384,"Invalid backup manifest");

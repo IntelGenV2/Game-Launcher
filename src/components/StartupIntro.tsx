@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { ThemeId } from "../types";
-import { CartSlotBrand, productName } from "./CartSlotBrand";
+import { LauncherBrand, productName } from "./LauncherBrand";
 import "../styles/StartupIntro.css";
 
 export function StartupIntro({ theme, onFinish }: { theme: ThemeId | "pending"; onFinish: () => void }) {
@@ -20,7 +20,7 @@ export function StartupIntro({ theme, onFinish }: { theme: ThemeId | "pending"; 
     onClick={onFinish} data-theme={theme}
     onAnimationEnd={event => { if (event.animationName === "intro-exit") onFinish(); }}>
     {theme !== "pending" && <span className="startup-stage" aria-hidden="true">
-      <CartSlotBrand />
+      <LauncherBrand />
     </span>}
   </button>;
 }
