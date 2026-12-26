@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { StudioWordmark } from "./StudioWordmark";
+import { CartSlotBrand } from "./CartSlotBrand";
 
 type WindowProps = { onError: (message: string, error?: boolean) => void };
 
@@ -34,13 +34,7 @@ export function Titlebar({ children, onError }: WindowProps & { children?: React
     event.preventDefault();
     run(() => event.detail === 2 ? getCurrentWindow().toggleMaximize() : getCurrentWindow().startDragging());
   }}>
-    <div className="brand titlebar-brand">
-      <img src="/studio-256-cartridge.png" className="brand-mark" alt="" draggable={false} />
-      <div className="titlebar-wordmark">
-        <h1 className="brand-name"><StudioWordmark /></h1>
-        <span className="brand-subtitle">Game Launcher</span>
-      </div>
-    </div>
+    <h1 className="brand titlebar-brand"><CartSlotBrand /></h1>
     <div className="titlebar-content">{children}</div>
     <div className="titlebar-controls">
       <button type="button" aria-label="Minimize" title="Minimize" onClick={() => run(() => getCurrentWindow().minimize())}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" /></svg></button>

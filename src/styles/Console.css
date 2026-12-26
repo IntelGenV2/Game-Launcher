@@ -84,23 +84,13 @@ body:not(:has(.bp-open)) {
   border-right: 2px solid #070706;
   box-shadow: 1px 0 #cac0ab9e;
 }
-.titlebar-brand { gap: 8px; }
+.titlebar-brand { margin: 0; gap: 10px; }
 .titlebar-brand img {
   width: 38px;
   height: auto;
   filter: drop-shadow(0 3px 2px #000c);
   pointer-events: none;
 }
-.titlebar-wordmark { display: grid; gap: clamp(3px, .28vw, 6px); }
-.brand-subtitle {
-  font-weight: 550;
-  color: var(--text);
-  text-shadow: var(--engraved);
-  font-size: clamp(11px, 1.04vw, 17px);
-  line-height: 1.1;
-}
-.titlebar .brand-subtitle { font-size: .66rem; }
-.titlebar .titlebar-wordmark { gap: 2px; min-width: 0; flex: 1; padding-right: 10px; }
 .titlebar-content { min-width: 0; }
 .titlebar .topbar {
   min-height: 0;
@@ -564,6 +554,7 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
   }
   .titlebar-brand { gap: 6px; }
   .titlebar-brand img { width: 32px; }
+  .titlebar-brand .brand-name { font-size: 25px; }
   .titlebar .library-filter-slider button { min-width: 50px; padding-inline: 5px; }
   .titlebar .chip-btn, .titlebar .custom-select-trigger { padding-inline: 6px; }
   .titlebar .search-wrap input { padding-left: 27px; }
@@ -617,8 +608,8 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
   box-shadow: 0 2px #e9dbc3a1, 0 5px 4px -2px #101010de;
 }
 .bp-hud-brand { gap: .95vw; }
-.bp-hud-mark { height: clamp(40px, 4.34vw, 74px); filter: drop-shadow(0 3px 2px #000c); }
-.bp-hud .studio-wordmark { width: clamp(132px, 13.6vw, 234px); }
+.bp-hud .brand-mark { height: clamp(40px, 4.34vw, 74px); filter: drop-shadow(0 3px 2px #000c); }
+.bp-hud .brand-name { font-size: clamp(26px, 2.7vw, 46px); }
 .bp-hud-clock {
   margin-left: auto;
   color: var(--text);
@@ -765,8 +756,7 @@ body:has(.startup-intro, .bp-open, .settings-backdrop) .titlebar-close:hover { b
 .bp-bar .bp-face { min-width: 1.7em; height: 1.7em; font-size: .9em; box-shadow: inset 0 1px #fff6, 0 2px 2px black; }
 .bp-bar .bp-bar-keys { color: var(--text-muted); font-size: .85em; }
 .bp-boot { inset: var(--edge); border-radius: var(--panel-radius); box-shadow: var(--recess); background: var(--panel); }
-.bp-boot .bp-boot-mark { height: clamp(92px, 10vw, 210px); }
-.bp-boot .bp-boot-sub { font-size: clamp(14px, 1.18vw, 26px); }
+.bp-boot .brand-mark { width: auto; height: clamp(92px, 10vw, 210px); }
 @media (max-aspect-ratio: 6/5) {
   .bp-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .bp-rail { flex-direction: row; padding: 8px; }

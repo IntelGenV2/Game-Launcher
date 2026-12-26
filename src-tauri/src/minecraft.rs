@@ -222,7 +222,7 @@ pub fn watch(app: AppHandle) {
                     clock.observe(&db, running, Instant::now())
                 };
                 match result {
-                    // Opening Studio 256 during an existing game is deliberate.
+                    // Opening CartSlot during an existing game is deliberate.
                     // Track that session without immediately hiding the new window.
                     Ok(Some("running")) if first_poll => game_watch::report_status(&app, ID, ID, "running", None),
                     Ok(Some(phase)) => game_watch::publish(&app, ID, ID, phase, None),

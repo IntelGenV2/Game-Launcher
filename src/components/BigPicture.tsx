@@ -37,7 +37,7 @@ import {
 } from "../types";
 import { BarChart } from "./Charts";
 import { CoverImg } from "./CoverImg";
-import { StudioWordmark } from "./StudioWordmark";
+import { CartSlotBrand } from "./CartSlotBrand";
 import { SystemDetails, SYSTEM_SECTIONS, type SystemSection, type SystemInfo } from "./SystemPage";
 
 type Screen = "library" | "explorer" | "stats" | "system";
@@ -1195,9 +1195,7 @@ export function BigPicture({
     >
       {booting && (
         <div className="bp-boot" onClick={skipBoot}>
-          <img src="/studio-256-cartridge.png" alt="" className="bp-boot-mark" />
-          <h1 className="bp-boot-title"><StudioWordmark /></h1>
-          <p className="bp-boot-sub">Big Picture</p>
+          <h1 className="bp-boot-title"><CartSlotBrand /></h1>
           <p className="bp-boot-skip">
             <Glyph face="A" /> Skip
           </p>
@@ -1205,13 +1203,7 @@ export function BigPicture({
       )}
 
       <header className="bp-hud">
-        <div className="bp-hud-brand">
-          <img src="/studio-256-cartridge.png" alt="" className="bp-hud-mark" />
-          <span className="titlebar-wordmark">
-            <StudioWordmark />
-            <span className="brand-subtitle">Big Picture</span>
-          </span>
-        </div>
+        <div className="bp-hud-brand"><CartSlotBrand /></div>
         <div className="bp-hud-clock">{time}</div>
         <button className="btn bp-desktop" type="button" onClick={() => { playBack(); onExit(); }} title="Return to the desktop launcher">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8m-4-3v3" /></svg>

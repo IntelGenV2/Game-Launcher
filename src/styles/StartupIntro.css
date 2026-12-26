@@ -21,48 +21,30 @@
   background: var(--grain), radial-gradient(ellipse at 50% 38%, #232221, #0e0d0c 75%);
   box-shadow: var(--recess);
 }
-.startup-intro:not([data-theme="pending"]) { animation: intro-exit .3s ease-in 3.86s both; }
+.startup-intro:not([data-theme="pending"]) { animation: intro-exit .28s ease-in 1.95s both; }
 .startup-intro:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
 .startup-stage {
-  width: min(97vw, 153vh);
-  height: auto;
-  display: block;
+  display: grid;
+  justify-items: center;
+  gap: min(2vw, 3vh);
   position: relative;
   pointer-events: none;
+  padding-bottom: 5vh;
 }
-.trace-draw { stroke-dasharray: 1; animation: draw-lead .73s ease-in-out var(--start, 0s) both; }
-.trace-wires > g {
-  stroke: #b1a99a;
-  animation: wire-current 1.95s linear 1.98s both;
+.startup-stage .brand-mark {
+  width: min(38vw, 47vh);
+  height: auto;
+  animation: reveal-emblem .85s cubic-bezier(.36,0,.22,1) both;
 }
-.trace-wires :is(rect,circle) { animation: etch-in .16s ease-out var(--start) both; }
-.cart-etch { animation: etch-out .33s ease-in-out 1.29s both; }
-.pin-etch { animation: etch-in .48s ease-out .74s both; }
-.cart-finish, .socket-metal { animation: etch-in .45s ease-in-out 1.21s both; }
-.intro-cartridge { animation: insert-cart .58s cubic-bezier(.45,0,.44,1) 1.52s both; }
-.contact-on { animation: etch-in .1s ease 2.01s both; }
-.mark-letter { animation: set-letter .24s ease-out both; }
-.mark-dots circle { animation: etch-in .095s ease-in both; }
+.startup-stage .brand-name {
+  font-size: min(10vw, 12vh);
+  animation: reveal-name .42s ease-out .62s both;
+}
 
-@keyframes draw-lead {
-  from { opacity: 0; stroke-dashoffset: 1; }
-  8% { opacity: 1; }
-  to { opacity: 1; stroke-dashoffset: 0; }
+@keyframes reveal-emblem {
+  from { opacity: 0; clip-path: polygon(-40% 0, 0 0, -40% 100%, -40% 100%); }
+  30% { opacity: 1; }
+  to { opacity: 1; clip-path: polygon(-40% 0, 140% 0, 100% 100%, -40% 100%); }
 }
-@keyframes etch-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes etch-out { to { opacity: 0; } }
-@keyframes set-letter { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes insert-cart {
-  0% { transform: translateY(0); }
-  85% { transform: translateY(112px); }
-  94% { transform: translateY(109px); }
-  100% { transform: translateY(110px); }
-}
-@keyframes wire-current {
-  0% { stroke: #b1a99a; }
-  12% { stroke: var(--wire); }
-  46% { stroke: var(--next); }
-  78% { stroke: var(--last); }
-  100% { stroke: var(--wire); }
-}
+@keyframes reveal-name { from { transform: translateY(.12em); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes intro-exit { from { opacity: 1; } to { opacity: 0; } }

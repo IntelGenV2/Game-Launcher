@@ -60,7 +60,7 @@ export function StatsPage({ overview, onOpenGame }: Props) {
       <section className="year-review">
         <h3>{y.year} in review</h3>
         <p className="settings-lead">
-          {formatPlaytime(y.totalMinutes)} tracked by Studio 256.
+          {formatPlaytime(y.totalMinutes)} tracked by CartSlot.
         </p>
         <div className="charts-row">
           <BarChart title="Hours by month" points={monthly} formatValue={(v) => `${v}h`} />

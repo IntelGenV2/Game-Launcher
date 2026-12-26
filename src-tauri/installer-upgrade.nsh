@@ -1,54 +1,62 @@
-!define LEGACY_PRODUCT "IntelGen Game Launcher"
-!define LEGACY_APP_KEY "Software\IntelGen\${LEGACY_PRODUCT}"
-!define LEGACY_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_PRODUCT}"
+Var PreviousLauncherName
+Var PreviousLauncherKey
+Var LauncherShortcutTarget
+Var LauncherFinishDesktopLink
 
-Var Studio256UpgradeDir
-Var Studio256ShortcutTarget
-Var Studio256FinishDesktopLink
-
-!macro NSIS_HOOK_PREINSTALL
-  ; Tauri derives the NSIS registration from the product name. Reuse a verified
-  ; previous install on upgrades so existing shortcuts and startup entries work.
-  ReadRegStr $R0 SHCTX "${LEGACY_APP_KEY}" ""
-  ReadRegStr $R1 SHCTX "${LEGACY_UNINSTALL_KEY}" "InstallLocation"
+; Tauri derives NSIS registration from the product name. Only migrate an
+; installation when both registry records point at the same launcher.
+!macro FindPreviousLauncher publisher product
+  ReadRegStr $R0 SHCTX "Software\${publisher}\${product}" ""
+  ReadRegStr $R1 SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${product}" "InstallLocation"
   ${If} $R0 != ""
   ${AndIf} $R1 == '$\"$R0$\"'
   ${AndIf} ${FileExists} "$R0\${MAINBINARYNAME}.exe"
   ${AndIf} ${FileExists} "$R0\uninstall.exe"
     ${If} $INSTDIR == "$LOCALAPPDATA\${PRODUCTNAME}"
     ${OrIf} $INSTDIR == $R0
-      StrCpy $Studio256UpgradeDir $R0
+      StrCpy $PreviousLauncherName "${product}"
+      StrCpy $PreviousLauncherKey "Software\${publisher}\${product}"
       StrCpy $INSTDIR $R0
       SetOutPath $INSTDIR
     ${EndIf}
   ${EndIf}
 !macroend
 
+!macro NSIS_HOOK_PREINSTALL
+  ReadRegStr $R0 SHCTX "${UNINSTKEY}" "InstallLocation"
+  ${If} $R0 == ""
+    !insertmacro FindPreviousLauncher "Studio 256" "Studio 256 Game Launcher"
+    ${If} $PreviousLauncherName == ""
+      !insertmacro FindPreviousLauncher "IntelGen" "IntelGen Game Launcher"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro MigrateLauncherShortcut folder
-  !insertmacro IsShortcutTarget "${folder}\${LEGACY_PRODUCT}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  !insertmacro IsShortcutTarget "${folder}\$PreviousLauncherName.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
   Pop $R0
   ${If} $R0 = 1
     ${IfNot} ${FileExists} "${folder}\${PRODUCTNAME}.lnk"
-      Rename "${folder}\${LEGACY_PRODUCT}.lnk" "${folder}\${PRODUCTNAME}.lnk"
+      Rename "${folder}\$PreviousLauncherName.lnk" "${folder}\${PRODUCTNAME}.lnk"
     ${Else}
       !insertmacro IsShortcutTarget "${folder}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
       Pop $R0
       ${If} $R0 = 1
-        Delete "${folder}\${LEGACY_PRODUCT}.lnk"
+        Delete "${folder}\$PreviousLauncherName.lnk"
       ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend
 
-!define STUDIO256_SHORTCUT_ICON "studio-256-cartridge-v6.ico"
+!define CARTSLOT_ICON "cartslot-v3.ico"
 
 !macro RefreshPreviousIcon name
-  System::Call 'kernel32::CopyFileW(w "$INSTDIR\${STUDIO256_SHORTCUT_ICON}", w "$INSTDIR\${name}", i 0)'
+  System::Call 'kernel32::CopyFileW(w "$INSTDIR\${CARTSLOT_ICON}", w "$INSTDIR\${name}", i 0)'
   System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$INSTDIR\${name}", p 0)'
 !macroend
 
 ; Edit the loaded link so taskbar pins retain their arguments and AppUserModelID.
-Function Studio256RefreshLink
+Function LauncherRefreshLink
   Pop $R6
   IfFileExists "$R6" 0 done
   !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ".r3"
@@ -59,8 +67,8 @@ Function Studio256RefreshLink
   StrCmp $3 0 0 releaseFile
   ${IShellLink::GetPath} $0 '(w .r2, i ${NSIS_MAX_STRLEN}, p 0, i 0)i.r3'
   StrCmp $3 0 0 releaseFile
-  StrCmp $2 $Studio256ShortcutTarget 0 releaseFile
-  ${IShellLink::SetIconLocation} $0 '(w "$INSTDIR\${STUDIO256_SHORTCUT_ICON}", i 0)i.r3'
+  StrCmp $2 $LauncherShortcutTarget 0 releaseFile
+  ${IShellLink::SetIconLocation} $0 '(w "$INSTDIR\${CARTSLOT_ICON}", i 0)i.r3'
   StrCmp $3 0 0 releaseFile
   ${IPersistFile::Save} $1 '(p 0, i 1)i.r3'
   StrCmp $3 0 0 releaseFile
@@ -73,13 +81,13 @@ Function Studio256RefreshLink
   done:
 FunctionEnd
 
-Function Studio256RefreshFolder
+Function LauncherRefreshFolder
   Pop $R7
   FindFirst $R8 $R9 "$R7\*.lnk"
   StrCmp $R9 "" done
   ${DoWhile} $R9 != ""
     Push "$R7\$R9"
-    Call Studio256RefreshLink
+    Call LauncherRefreshLink
     FindNext $R8 $R9
   ${Loop}
   FindClose $R8
@@ -88,12 +96,12 @@ FunctionEnd
 
 ; Windows groups Start menu links and implicit taskbar pins in subdirectories.
 ; Stay within the shell folder, including when a user has placed junctions there.
-Function Studio256RefreshTree
+Function LauncherRefreshTree
   Exch $R3
   Push $R4
   Push $R5
   Push "$R3"
-  Call Studio256RefreshFolder
+  Call LauncherRefreshFolder
   FindFirst $R4 $R5 "$R3\*"
   StrCmp $R5 "" done
   ${DoWhile} $R5 != ""
@@ -103,7 +111,7 @@ Function Studio256RefreshTree
       IntOp $2 $2 & 0x410 ; FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT
       ${If} $2 = 0x10
         Push "$R3\$R5"
-        Call Studio256RefreshTree
+        Call LauncherRefreshTree
       ${EndIf}
     ${EndIf}
     FindNext $R4 $R5
@@ -117,44 +125,45 @@ FunctionEnd
 
 ; Tauri's Finish button can create or replace the desktop shortcut after POSTINSTALL.
 Function .onGUIEnd
-  ${If} $Studio256FinishDesktopLink != ""
-    Push "$Studio256FinishDesktopLink"
-    Call Studio256RefreshLink
+  ${If} $LauncherFinishDesktopLink != ""
+    Push "$LauncherFinishDesktopLink"
+    Call LauncherRefreshLink
   ${EndIf}
 FunctionEnd
 
 !macro NSIS_HOOK_POSTINSTALL
-  ${If} $Studio256UpgradeDir != ""
+  ${If} $PreviousLauncherName != ""
     !insertmacro MigrateLauncherShortcut "$SMPROGRAMS"
     !insertmacro MigrateLauncherShortcut "$DESKTOP"
-    DeleteRegKey SHCTX "${LEGACY_UNINSTALL_KEY}"
-    DeleteRegValue SHCTX "${LEGACY_APP_KEY}" ""
-    DeleteRegKey /ifempty SHCTX "${LEGACY_APP_KEY}"
+    DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\$PreviousLauncherName"
+    DeleteRegValue SHCTX "$PreviousLauncherKey" ""
+    DeleteRegKey /ifempty SHCTX "$PreviousLauncherKey"
   ${EndIf}
-  StrCpy $Studio256ShortcutTarget "$INSTDIR\${MAINBINARYNAME}.exe"
+  StrCpy $LauncherShortcutTarget "$INSTDIR\${MAINBINARYNAME}.exe"
   ; Custom shortcuts outside the shell folders can still reference earlier icon paths.
   !insertmacro RefreshPreviousIcon "studio-256-cartridge.ico"
   !insertmacro RefreshPreviousIcon "studio-256-cartridge-v2.ico"
   !insertmacro RefreshPreviousIcon "studio-256-cartridge-v3.ico"
   !insertmacro RefreshPreviousIcon "studio-256-cartridge-v4.ico"
   !insertmacro RefreshPreviousIcon "studio-256-cartridge-v5.ico"
-  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$INSTDIR\${STUDIO256_SHORTCUT_ICON}", p 0)'
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayIcon" '$\"$INSTDIR\${STUDIO256_SHORTCUT_ICON}$\",0'
-  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$Studio256ShortcutTarget", p 0)'
+  !insertmacro RefreshPreviousIcon "studio-256-cartridge-v6.ico"
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$INSTDIR\${CARTSLOT_ICON}", p 0)'
+  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayIcon" '$\"$INSTDIR\${CARTSLOT_ICON}$\",0'
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$LauncherShortcutTarget", p 0)'
   System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "$INSTDIR\uninstall.exe", p 0)'
   Push "$SMPROGRAMS"
-  Call Studio256RefreshTree
+  Call LauncherRefreshTree
   Push "$DESKTOP"
-  Call Studio256RefreshFolder
+  Call LauncherRefreshFolder
   Push "$APPDATA\Microsoft\Internet Explorer\Quick Launch"
-  Call Studio256RefreshFolder
+  Call LauncherRefreshFolder
   Push "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
-  Call Studio256RefreshFolder
+  Call LauncherRefreshFolder
   Push "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\ImplicitAppShortcuts"
-  Call Studio256RefreshTree
+  Call LauncherRefreshTree
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode != 1
-    StrCpy $Studio256FinishDesktopLink "$DESKTOP\${PRODUCTNAME}.lnk"
+    StrCpy $LauncherFinishDesktopLink "$DESKTOP\${PRODUCTNAME}.lnk"
   ${EndIf}
 !macroend
 
@@ -164,4 +173,5 @@ FunctionEnd
   Delete "$INSTDIR\studio-256-cartridge-v3.ico"
   Delete "$INSTDIR\studio-256-cartridge-v4.ico"
   Delete "$INSTDIR\studio-256-cartridge-v5.ico"
+  Delete "$INSTDIR\studio-256-cartridge-v6.ico"
 !macroend

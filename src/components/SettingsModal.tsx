@@ -435,7 +435,7 @@ export function SettingsModal({
                     disabled={!!sysBusy}
                     onClick={async () => {
                       const dest = await save({
-                        defaultPath: "Studio 256 Game Launcher-export.zip",
+                        defaultPath: "CartSlot-export.zip",
                         filters: [{ name: "Zip", extensions: ["zip"] }],
                       });
                       if (!dest || typeof dest !== "string") return;
@@ -642,7 +642,7 @@ export function SettingsModal({
                     Hide launcher while playing
                   </label>
                   <span className="hint">
-                    Studio 256 hides in the tray and returns when the last game exits.
+                    CartSlot hides in the tray and returns when the last game exits.
                     For Minecraft, Modrinth or Prism can stay open.
                   </span>
                 </div>

@@ -1,12 +1,12 @@
-# Studio 256 Game Launcher
+# CartSlot
 
-Studio 256 brings your installed PC games into one library. Launch a game from its cover, organize games into groups, or switch to Big Picture to browse with a controller.
+CartSlot is a Windows game launcher from IntelGen V3. It brings your installed PC games into one library. Launch a game from its cover, organize games into groups, or switch to Big Picture to browse with a controller.
 
 ## Licence
 
-Copyright © 2026 IntelGenV2, creator of Studio 256
+Copyright © 2026 IntelGenV2
 
-Studio 256 Game Launcher is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify, share and sell copies under its terms. If you distribute a modified version, keep it under GPLv3 and identify your changes. If you distribute binaries, provide the corresponding source as required by the licence.
+CartSlot is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). You may use, modify, share and sell copies under its terms. If you distribute a modified version, keep it under GPLv3 and identify your changes. If you distribute binaries, provide the corresponding source as required by the licence.
 
 The launcher comes without warranty, to the extent permitted by law. Third-party dependencies retain their own licences.
 
@@ -33,9 +33,9 @@ Visit the [latest Windows release](https://github.com/IntelGenV2/Game-Launcher/r
 - Choose Grey, Emerald, Teal, Navy, Brass, Copper, Burgundy or Plum in **Settings → Appearance**. New libraries start with Grey. Existing libraries keep their saved colour choice.
 - Auto-update from GitHub Releases
 
-Minecraft Java and Bedrock count toward regular playtime while Studio 256 is running, including in the system tray. Overlapping sessions count once. Opening a launcher alone adds no time.
+Minecraft Java and Bedrock count toward regular playtime while CartSlot is running, including in the system tray. Overlapping sessions count once. Opening a launcher alone adds no time.
 
-With **Settings → System → Hide launcher while playing** enabled, leave Studio 256 open. It hides when a game starts and returns a few seconds after the last game exits. For Minecraft, it follows the game itself, even if you keep Modrinth, Prism or the official launcher open. The **Close to tray** option only controls what happens when you press X.
+With **Settings → System → Hide launcher while playing** enabled, leave CartSlot open. It hides when a game starts and returns a few seconds after the last game exits. For Minecraft, it follows the game itself, even if you keep Modrinth, Prism or the official launcher open. The **Close to tray** option only controls what happens when you press X.
 
 ## Big Picture
 

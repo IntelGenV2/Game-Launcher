@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.3
+
+Studio 256 Game Launcher is now **CartSlot**, from IntelGen V3.
+
+- The new rainbow V3 icon appears on the desktop, in Big Picture, and on Windows shortcuts.
+- The shorter, silent intro shows the V3 logo and CartSlot name. You can skip it or turn it off in Settings.
+- The Windows installer recognises previous installations and refreshes matching shortcuts and taskbar pins. Your library, playtime, and settings stay in the same place.
+
 ## 4.0.2
 
 - Groups close smoothly in Grid, List and Big Picture. In Big Picture, the games fold back into their stack as the surrounding covers return. Reduced motion keeps this instant.
